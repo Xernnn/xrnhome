@@ -1,7 +1,7 @@
 // The installed app is signed with the React Native template's debug key (SHA-256 fac61745…,
 // pinned as "signer" in ~/.config/xrnhome/release.json), and Android takes an update only when it
 // is signed with the same key. So no config plugin may change which key release builds use:
-// withXrnSigning did, picking xrnrule's and xrnloops' key whenever its properties file sat beside
+// withXrnSigning did, picking xrnrule's and xrnloop's key whenever its properties file sat beside
 // the repo, and every release from such a laptop was a build the phone would refuse.
 const fs = require("fs");
 const path = require("path");
