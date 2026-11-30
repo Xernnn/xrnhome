@@ -85,7 +85,7 @@ export const SPACING = {
 
 // MiSans Latin by Xiaomi, the family's font, for all text and the figures too
 // (src/components/Text.js). It draws heavier than its weight names, so as in
-// xrnwallet a weight gets the file one step lighter: 600 is its Demibold, 700
+// xrnwal a weight gets the file one step lighter: 600 is its Demibold, 700
 // its Semibold, and nothing heavier is bundled (its Bold and Heavy draw "@" as
 // "&").
 export const FONT_FAMILY = "MiSans";
