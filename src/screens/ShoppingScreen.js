@@ -1,5 +1,6 @@
-import React, { Fragment, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   View,
   ScrollView,
   TouchableOpacity,
@@ -83,6 +84,11 @@ export default function ShoppingScreen({ navigation }) {
   const [inCart, setInCart] = useState({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [open, setOpen] = useState({ stocked: false, ranOut: false });
+  // When the cart was last changed, and the cart the tab opened with. Opening the
+  // tab isn't touching the cart: saved then with the time it opened, a cart left
+  // without Done never ran out while the tab was opened once a day.
+  const cartAt = useRef(null);
+  const restored = useRef(null);
 
   useEffect(() => {
     loadCart().then((saved) => {
@@ -92,11 +98,11 @@ export default function ShoppingScreen({ navigation }) {
         Date.now() - new Date(saved.at).getTime() < CART_KEEP_MS
       ) {
         const known = new Set(items.map((item) => item.id));
-        setInCart(
-          Object.fromEntries(
-            Object.entries(saved.entries).filter(([id]) => known.has(id))
-          )
+        restored.current = Object.fromEntries(
+          Object.entries(saved.entries).filter(([id]) => known.has(id))
         );
+        cartAt.current = saved.at;
+        setInCart(restored.current);
       }
       setCartLoaded(true);
     });
@@ -106,9 +112,24 @@ export default function ShoppingScreen({ navigation }) {
 
   useEffect(() => {
     if (cartLoaded) {
-      saveCart({ at: new Date().toISOString(), entries: inCart });
+      if (inCart !== restored.current) {
+        cartAt.current = new Date().toISOString();
+      }
+      saveCart({ at: cartAt.current || new Date().toISOString(), entries: inCart });
     }
   }, [inCart, cartLoaded]);
+
+  // The app can stay open for days (the laptop's basket, a phone that never
+  // closes it): a cart past its day goes when the app comes back to the front.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      const at = cartAt.current ? new Date(cartAt.current).getTime() : NaN;
+      if (next === "active" && Date.now() - at >= CART_KEEP_MS) {
+        setInCart((prev) => (Object.keys(prev).length > 0 ? {} : prev));
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   const { toBuy, cart, stocked, ranOut } = useMemo(
     () => ({
