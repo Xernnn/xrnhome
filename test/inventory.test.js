@@ -250,6 +250,36 @@ describe("expiry dates", () => {
     expect(needsExpiryDate(state.items[0])).toBe(true);
   });
 
+  // Adding by name (the laptop's box, or the Add form landing on an item you
+  // have) is buying more too. It kept the date that had passed, so a re-buy item
+  // just topped up still read "Expired" and stayed under To buy, where "Bought
+  // more", + and a tick on the list all drop that date.
+  it("drops a date that has passed when more is added by name", () => {
+    const add = (state, over) =>
+      reducer(state, {
+        type: ACTIONS.ADD_ITEM,
+        payload: { candidate: make({ id: "b", quantity: 1, expiryDate: null, ...over }), now: NOW },
+      });
+    let state = add(start(make({ quantity: 2, recurring: true, expiryDate: dayFromNow(-1) })), {});
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ quantity: 3, expiryDate: null, expiryWanted: true });
+    expect(isOnBuyList(state.items[0])).toBe(false);
+    expect(state.undo.type).toBe("expiry");
+
+    // With a date of its own, that's the one it keeps.
+    const later = dayFromNow(6);
+    state = add(start(make({ quantity: 2, expiryDate: dayFromNow(-1) })), { expiryDate: later });
+    expect(state.items[0].expiryDate).toBe(new Date(later).toISOString());
+    expect(needsExpiryDate(state.items[0])).toBe(false);
+
+    // A date still ahead stays when the new stock has none: the older stock is
+    // still there and goes first.
+    const soon = dayFromNow(2);
+    state = add(start(make({ quantity: 2, expiryDate: soon })), {});
+    expect(state.items[0].expiryDate).toBe(new Date(soon).toISOString());
+    expect(state.undo.type).toBe("change");
+  });
+
   it("makes one notification per day, naming everything due", () => {
     const now = new Date();
     now.setHours(6, 0, 0, 0);
