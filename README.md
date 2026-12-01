@@ -112,8 +112,8 @@ Pressing `w` (or `npm run web`) opens the app in a browser, which is handy for
 layout work, but only the copy the home server serves syncs.
 
 The rules behind the app (counting, the shopping list, merging, recovery, the
-sync's safety checks, the category grid's layout, the release checks, the font
-and the colour contrast) have tests:
+sync's safety checks, the laptop version's one-tab lock, the category grid's
+layout, the release checks, the font and the colour contrast) have tests:
 
 ```bash
 npm test
@@ -153,15 +153,15 @@ there instead:
 node scripts/release.mjs
 ```
 
-This builds the release APK on your computer and uploads it to the server over
-ssh, with an `app.json` that names it. It only runs on `master` with everything
-committed (`--force` overrides that). It bumps `android.versionCode` in
-`app.json` first if the server already has that build, so bump it in a commit
-beforehand. The app checks when it opens and every six hours, or right away from
-Settings → Check for updates. On Wi-Fi it downloads a new build by itself; on
-mobile data it waits to be asked. It checks the APK's SHA-256 against the one in
-`app.json`, then asks before opening Android's installer. The script reads
-`~/.config/xrnhome/release.json`:
+This builds the release APK, for 64-bit ARM phones, on your computer and uploads
+it to the server over ssh, with an `app.json` that names it. It only runs on
+`master` with everything committed (`--force` overrides that). It bumps
+`android.versionCode` in `app.json` first if the server already has that build,
+so bump it in a commit beforehand. The app checks when it opens and every six
+hours, or right away from Settings → Check for updates. On Wi-Fi it downloads a
+new build by itself; on mobile data it waits to be asked. It checks the APK's
+SHA-256 against the one in `app.json`, then asks before opening Android's
+installer. The script reads `~/.config/xrnhome/release.json`:
 
 ```json
 { "server": "https://<your-host>/xrnhome", "ssh": ["<ssh-host>"], "signer": "<SHA-256>" }
@@ -178,9 +178,11 @@ published.
 [`server/xrnhome-sync.py`](server/xrnhome-sync.py) is a single Python file with
 no dependencies besides `bcrypt`. It stores one copy of your items per user,
 plus their photos, and checks logins against an htpasswd file with bcrypt hashes
-(Radicale's works as it is). A device can sign in with a device token of its own instead
-(`Authorization: Bearer xrndev_…`): one login per device, for the services it uses, kept as a
-SHA-256 in `device-tokens.json` beside the users file and revoked on its own. Use Python 3.14.7 or newer: older versions answer a malformed request with no HTTP status line, which the server tests check for.
+(Radicale's works as it is). A device can sign in with a device token of its own
+instead (`Authorization: Bearer xrndev_…`): one login per device, for the
+services it uses, kept as a SHA-256 in `device-tokens.json` beside the users file
+and revoked on its own. Use Python 3.14.7 or newer: older versions answer a
+malformed request with no HTTP status line, which the server tests check for.
 
 ```bash
 pip install bcrypt
@@ -302,8 +304,9 @@ src/
                         the page for unreadable data
   components/           the shared building blocks (ui.js), Text in the app's
                         font (Text.js), the item form, item cards, category
-                        grid, stepper, search bar, toast, expiry pill, and
-                        the browser's stand-in for the phone's dialogs
+                        grid, stepper, search bar, toast, expiry pill, the
+                        browser's stand-in for the phone's dialogs, and the
+                        laptop version's one-tab lock (OneTab.js)
   desktop/              the page the laptop version puts round the app's
                         screens (DesktopApp.web.js), the box that adds things
                         (QuickAdd.js), and its stylesheets
