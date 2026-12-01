@@ -88,10 +88,20 @@ const base64 = (text) => {
   return out;
 };
 
+// A device login of this phone's own, made on the server with xrn-device:
+// xrndev_<8 hex>_<43 base64url>. It goes in the password box and is sent as a
+// bearer token; anything else there is the password.
+const DEVICE_TOKEN = /^xrndev_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$/;
+
+const authorization = ({ user, password }) => {
+  const token = String(password ?? "").trim();
+  return DEVICE_TOKEN.test(token)
+    ? `Bearer ${token}`
+    : `Basic ${base64(`${user}:${password}`)}`;
+};
+
 export const authHeaders = (server) => ({
-  ...(server.browser
-    ? {}
-    : { Authorization: `Basic ${base64(`${server.user}:${server.password}`)}` }),
+  ...(server.browser ? {} : { Authorization: authorization(server) }),
   "X-Device": deviceName,
 });
 
@@ -105,6 +115,7 @@ export class ServerError extends Error {
 // What to tell the person when a request didn't work.
 export const failureText = (status) => {
   if (status === 401) return "Wrong user name or password.";
+  if (status === 403) return "This device's login doesn't reach xrnhome.";
   if (status === 429) return "Too many wrong passwords. Try again in 15 minutes.";
   if (status === 404) return "Nothing answers at that address. Check it ends in /xrnhome.";
   if (status >= 500) return "The home server had a problem. Try again later.";

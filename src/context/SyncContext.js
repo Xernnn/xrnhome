@@ -81,15 +81,18 @@ const messageOf = (error) =>
 // A login the server turned down isn't tried again by a timer: every try is one
 // more wrong password against the address, which the server then locks out, and
 // behind Tailscale Funnel that address can be the whole household's. After a 401
-// it waits for the person (Sync now, connecting again); after a 429 it waits for
-// the lockout to pass. `refusalOf` is what a failed request says about that, or
-// null; `heldBack`, whether a timer must leave the server alone.
+// it waits for the person (Sync now, connecting again), and so after a 403, a
+// device login made for other services, which no timer will change; after a 429
+// it waits for the lockout to pass. `refusalOf` is what a failed request says
+// about that, or null; `heldBack`, whether a timer must leave the server alone.
 const refusalOf = (error) => {
   const code = error instanceof ServerError ? error.status : 0;
-  return code === 401 || code === 429 ? { code, until: Date.now() + LOCKOUT_MS } : null;
+  return code === 401 || code === 403 || code === 429
+    ? { code, until: Date.now() + LOCKOUT_MS }
+    : null;
 };
 const heldBack = (refusal) =>
-  !!refusal && (refusal.code === 401 || Date.now() < refusal.until);
+  !!refusal && (refusal.code !== 429 || Date.now() < refusal.until);
 
 const ago = (iso) => {
   const ms = Date.now() - new Date(iso).getTime();

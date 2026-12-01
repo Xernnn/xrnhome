@@ -742,4 +742,23 @@ describe("a login the server turns down", () => {
     expect(server.fetch.mock.calls.length).toBeGreaterThan(1);
     expect(app.sync.status.state).toBe("idle");
   });
+
+  // A device login made for other services only is answered 403. It's no wrong
+  // password, but no timer will change it either: asking every 30 s all day only
+  // fills the server's log.
+  it("leaves a device login for other services alone until the person asks", async () => {
+    server.refuse = 403;
+    await launch();
+    await wait(5 * 60000);
+    expect(server.fetch).toHaveBeenCalledTimes(1);
+    expect(app.sync.status).toMatchObject({
+      state: "error",
+      message: "This device's login doesn't reach xrnhome.",
+    });
+    server.refuse = 0;
+    await act(async () => {
+      await app.sync.syncNow();
+    });
+    expect(app.sync.status.state).toBe("idle");
+  });
 });
