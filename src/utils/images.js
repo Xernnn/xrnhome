@@ -65,25 +65,33 @@ const imageSize = (uri) =>
     Image.getSize(uri, (width, height) => resolve({ width, height }), reject);
   });
 
-// A smaller JPEG of the picked image, or null when it's small enough already or
-// can't be read that way (the original is copied as it is then).
-const shrunken = async (uri) => {
+// Pictures that may have a clear background, which a JPEG would fill in black.
+const KEEPS_CLEAR = /^data:image\/(?:png|gif|webp)[;,]|\.(?:png|gif|webp)(?:[?#]|$)/i;
+
+// The picked image drawn again, as a JPEG (a PNG when it may have a clear
+// background) no bigger than MAX_PHOTO_SIDE on its longer side. Every photo is,
+// whatever its size: drawn again, nothing the camera wrote into the file comes
+// along, such as EXIF's location, time and camera serial. Small ones used to go
+// as they were picked, EXIF and all. Throws when the image can't be read: kept
+// as it is, it would be kept with all of that.
+const redrawn = async (uri) => {
+  let actions = [];
   try {
     const { width, height } = await imageSize(uri);
-    const side = Math.max(width, height);
-    if (!side || side <= MAX_PHOTO_SIDE) {
-      return null;
+    if (Math.max(width, height) > MAX_PHOTO_SIDE) {
+      actions = [
+        { resize: width >= height ? { width: MAX_PHOTO_SIDE } : { height: MAX_PHOTO_SIDE } },
+      ];
     }
-    const resize =
-      width >= height ? { width: MAX_PHOTO_SIDE } : { height: MAX_PHOTO_SIDE };
-    const result = await ImageManipulator.manipulateAsync(uri, [{ resize }], {
-      compress: 0.75,
-      format: ImageManipulator.SaveFormat.JPEG,
-    });
-    return result.uri;
   } catch (e) {
-    return null;
+    // drawn at its own size
   }
+  const png = KEEPS_CLEAR.test(uri);
+  const result = await ImageManipulator.manipulateAsync(uri, actions, {
+    compress: png ? 1 : 0.75,
+    format: png ? ImageManipulator.SaveFormat.PNG : ImageManipulator.SaveFormat.JPEG,
+  });
+  return result.uri;
 };
 
 const newPhotoName = (ext) =>
@@ -99,7 +107,7 @@ const WEB_EXTENSIONS = {
 // when that fails, so the form stays open with the photo instead of saving an
 // item whose photo exists only in this tab.
 const uploadFromBrowser = async (uri) => {
-  const source = (await shrunken(uri)) || uri;
+  const source = await redrawn(uri);
   const picked = await fetch(source);
   const blob = await picked.blob();
   const name = newPhotoName(WEB_EXTENSIONS[blob.type] || "jpg");
@@ -114,7 +122,7 @@ const uploadFromBrowser = async (uri) => {
   return `${IMAGE_DIR}${name}`;
 };
 
-// Copies a picked image URI into persistent storage, shrinking it if it's large;
+// Copies a picked image URI into persistent storage, drawn again (see redrawn);
 // returns the new stable URI. Throws when the copy fails, so the form stays open
 // with the photo: the picker's own copy sits in a cache the system empties, and
 // the server never gets it.
@@ -130,7 +138,7 @@ export const persistImage = async (uri) => {
   }
   try {
     await ensureDir();
-    const source = (await shrunken(uri)) || uri;
+    const source = await redrawn(uri);
     const rawExt = source.split(".").pop() || "jpg";
     const ext =
       rawExt.split("?")[0].slice(0, 4).replace(/[^a-zA-Z0-9]/g, "") || "jpg";
