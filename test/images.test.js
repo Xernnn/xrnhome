@@ -22,7 +22,7 @@ jest.mock("expo-file-system/legacy", () => ({
 }));
 jest.mock("expo-image-manipulator", () => ({
   manipulateAsync: jest.fn(async () => ({ uri: "file:///cache/smaller.jpg" })),
-  SaveFormat: { JPEG: "jpeg" },
+  SaveFormat: { JPEG: "jpeg", PNG: "png" },
 }));
 
 // react-native-web's Image.getSize, as in the laptop version: callbacks only, and
@@ -62,20 +62,98 @@ describe("a picked photo", () => {
     ]);
   });
 
-  it("is kept as it is when it's small enough", async () => {
+  // A photo a phone camera took carries EXIF: where it was taken, when, and the
+  // camera's serial. Only the big ones were drawn again (and lost it); one of
+  // 1280 px or less was kept byte for byte, location and all.
+  it("is drawn afresh when it's small too, so nothing the camera wrote in it goes along", async () => {
     sizeIs(800, 600);
-    await persistImage("file:///cache/small.png");
-    expect(ImageManipulator.manipulateAsync).not.toHaveBeenCalled();
-    expect(FileSystem.copyAsync.mock.calls[0][0].from).toBe("file:///cache/small.png");
+    const saved = await persistImage("file:///cache/small.jpg");
+    expect(ImageManipulator.manipulateAsync).toHaveBeenCalledWith("file:///cache/small.jpg", [], {
+      compress: 0.75,
+      format: "jpeg",
+    });
+    expect(FileSystem.copyAsync).toHaveBeenCalledWith({ from: "file:///cache/smaller.jpg", to: saved });
   });
 
-  it("is copied as it is when its size can't be read", async () => {
+  it("stays a PNG when it was one, so a clear background stays clear", async () => {
+    sizeIs(800, 600);
+    await persistImage("file:///cache/small.png");
+    expect(ImageManipulator.manipulateAsync.mock.calls[0][2]).toEqual({ compress: 1, format: "png" });
+  });
+
+  it("is drawn afresh at its own size when its size can't be read", async () => {
     jest.spyOn(Image, "getSize").mockImplementation((uri, success, failure) => {
       setTimeout(() => failure(), 0);
     });
     await persistImage("file:///cache/odd.heic");
-    expect(ImageManipulator.manipulateAsync).not.toHaveBeenCalled();
-    expect(FileSystem.copyAsync.mock.calls[0][0].from).toBe("file:///cache/odd.heic");
+    expect(ImageManipulator.manipulateAsync.mock.calls[0].slice(0, 2)).toEqual(["file:///cache/odd.heic", []]);
+    expect(FileSystem.copyAsync.mock.calls[0][0].from).toBe("file:///cache/smaller.jpg");
+  });
+
+  it("isn't kept when it can't be drawn again, rather than kept with what the camera wrote", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    sizeIs(800, 600);
+    ImageManipulator.manipulateAsync.mockRejectedValueOnce(new Error("can't decode"));
+    await expect(persistImage("file:///cache/odd.heic")).rejects.toThrow("couldn't be saved");
+    expect(FileSystem.copyAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("a photo picked in the laptop version", () => {
+  // The browser reads the picked file whole, EXIF included, and the small ones
+  // went to the server like that.
+  const load = () => {
+    let loaded;
+    jest.isolateModules(() => {
+      jest.doMock("react-native", () => ({
+        Platform: { OS: "web" },
+        Image: { getSize: (uri, success) => setTimeout(() => success(800, 600), 0) },
+      }));
+      loaded = {
+        images: require("../src/utils/images"),
+        manipulator: require("expo-image-manipulator"),
+      };
+    });
+    return loaded;
+  };
+  const location = global.location;
+
+  beforeEach(() => {
+    global.location = { pathname: "/xrnhome/" };
+    global.window.location = global.location;
+  });
+  afterEach(() => {
+    global.location = location;
+    global.window.location = location;
+    delete global.fetch;
+  });
+
+  it("goes up drawn afresh when it's small, not as the file was picked", async () => {
+    const { images, manipulator } = load();
+    manipulator.manipulateAsync.mockResolvedValue({ uri: "blob:drawn" });
+    const sent = [];
+    global.fetch = jest.fn(async (url, init) => {
+      if (!init) {
+        return { blob: async () => ({ type: "image/jpeg", from: url }) };
+      }
+      sent.push({ url, body: init.body });
+      return { ok: true, status: 201 };
+    });
+    const picked = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ";
+    const saved = await images.persistImage(picked);
+    expect(manipulator.manipulateAsync).toHaveBeenCalledWith(picked, [], { compress: 0.75, format: "jpeg" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.from).toBe("blob:drawn");
+    expect(saved).toBe(sent[0].url);
+    expect(saved).toMatch(/^\/xrnhome\/photos\/.+\.jpg$/);
+  });
+
+  it("isn't sent at all when it can't be drawn again", async () => {
+    const { images, manipulator } = load();
+    manipulator.manipulateAsync.mockRejectedValue(new Error("can't decode"));
+    global.fetch = jest.fn(async () => ({ ok: true, status: 201, blob: async () => ({ type: "image/heic" }) }));
+    await expect(images.persistImage("data:image/heic;base64,AAAA")).rejects.toThrow();
+    expect(global.fetch.mock.calls.filter(([, init]) => init && init.method === "PUT")).toHaveLength(0);
   });
 });
 
