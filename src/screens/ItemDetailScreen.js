@@ -149,12 +149,17 @@ export default function ItemDetailScreen({ navigation, route }) {
     }
   };
 
+  // The rule, not the list: turning it on doesn't put the item on the list.
   const toggleRecurring = (value) => {
     haptics.selection();
     updateItem(
       item.id,
       { recurring: value, neverRecommend: value ? false : item.neverRecommend },
-      { action: value ? "Added to shopping list" : "Removed from shopping list" }
+      {
+        action: value
+          ? "Goes on the list when low"
+          : "No longer goes on the list when low",
+      }
     );
   };
 

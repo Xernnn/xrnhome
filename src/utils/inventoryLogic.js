@@ -825,6 +825,11 @@ export function reducer(state, action) {
       );
       const rule =
         existing.recurring || !candidate.recurring ? ruleOf(existing, candidate) : cleanRestockRule(candidate);
+      const bought = candidate.quantity > 0;
+      // A date that has passed belonged to the stock that went off, as when more
+      // is bought on the item's page (applyChange): what's added keeps only a
+      // date of its own.
+      const outdated = bought && getExpiryStatus(existing) === "expired";
       const items = [...state.items];
       items[index] = settle({
         ...existing,
@@ -834,14 +839,13 @@ export function reducer(state, action) {
         recurring: candidate.recurring || existing.recurring,
         neverRecommend: candidate.recurring ? false : existing.neverRecommend,
         // Adding stock means it has been bought; adding none keeps it wanted.
-        wanted:
-          candidate.quantity > 0 ? false : existing.wanted || candidate.wanted,
-        snoozed: candidate.quantity > 0 ? false : existing.snoozed,
-        openCovered: candidate.quantity > 0 ? true : existing.openCovered,
+        wanted: bought ? false : existing.wanted || candidate.wanted,
+        snoozed: bought ? false : existing.snoozed,
+        openCovered: bought ? true : existing.openCovered,
         ...rule,
         openedPercent: mergedOpenedPercent(existing, candidate),
-        expiryDate: mergedExpiry(existing, candidate),
-        expiryWanted: !!existing.expiryWanted || !!candidate.expiryDate,
+        expiryDate: mergedExpiry(outdated ? { ...existing, expiryDate: null } : existing, candidate),
+        expiryWanted: !!existing.expiryWanted || outdated || !!candidate.expiryDate,
         updatedAt: now,
         history: capHistory([
           ...(existing.history || []),
@@ -853,20 +857,24 @@ export function reducer(state, action) {
           },
         ]),
       });
-      return {
-        ...state,
-        items,
-        undo:
-          candidate.quantity > 0
-            ? {
-                type: "change",
-                id: existing.id,
-                before: existing,
-                after: items[index],
-                label: `Added to ${existing.name}: ${countText(quantity, existing.unit)} now`,
-              }
-            : state.undo,
-      };
+      // As after any purchase, a missing date is asked for before an Undo is offered.
+      let undo = state.undo;
+      if (bought && needsExpiryDate(items[index])) {
+        undo = {
+          type: "expiry",
+          id: existing.id,
+          label: `${existing.name} needs a new expiry date`,
+        };
+      } else if (bought) {
+        undo = {
+          type: "change",
+          id: existing.id,
+          before: existing,
+          after: items[index],
+          label: `Added to ${existing.name}: ${countText(quantity, existing.unit)} now`,
+        };
+      }
+      return { ...state, items, undo };
     }
 
     case ACTIONS.UPDATE_ITEM: {

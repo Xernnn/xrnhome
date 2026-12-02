@@ -17,8 +17,8 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          # react-native 0.81 needs 20.19.4 or newer (the README's "18 or newer"
-          # predates it); 22 is the oldest LTS line still supported.
+          # react-native 0.81 needs 20.19.4 or newer, as the README says; 22 is
+          # the oldest LTS line still supported.
           node-version: 22
           cache: npm
 

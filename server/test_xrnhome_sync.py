@@ -680,6 +680,34 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual((200, '"4"'), (status, headers["ETag"]))
         self.assertTrue(os.path.exists(os.path.join(folder, "history", "1.json")))
 
+    def test_after_a_rollback_the_copy_filed_last_stands_in_not_the_highest_number(self):
+        # state.json put back from the day's first copy (version 1) while history/ held 5 to 24,
+        # then two writes on top: history/ has 1 and 2, filed last, beside the old 6 to 24. When
+        # state.json then couldn't be read, the copy put in its place was the highest number,
+        # 24: the very copy rolled back from, and newer than what the devices had seen, so they
+        # took it as an edit and merged the undone items back in.
+        v = '"0"'
+        for n in range(srv.KEEP_VERSIONS + 5):
+            v = self.call("PUT", "/state", snapshot(f"item {n}"), {"If-Match": v})[2]["ETag"]
+        folder = os.path.join(self.data, "users", "alex")
+        history = os.path.join(folder, "history")
+        an_hour_ago = time.time() - 3600  # the rollback comes later, not within the same tick
+        for n in os.listdir(history):
+            os.utime(os.path.join(history, n), (an_hour_ago, an_hour_ago))
+        daily = os.path.join(folder, "daily")
+        with open(os.path.join(daily, os.listdir(daily)[0]), encoding="utf-8") as f:
+            first = f.read()
+        with open(os.path.join(folder, "state.json"), "w", encoding="utf-8") as f:
+            f.write(first)
+        self.assertEqual(200, self.call("PUT", "/state", snapshot("after the rollback"), {"If-Match": '"1"'})[0])
+        self.assertEqual(200, self.call("PUT", "/state", snapshot("and again"), {"If-Match": '"2"'})[0])
+        with open(os.path.join(folder, "state.json"), "w") as f:
+            f.write('{"version": 3, "data": {"items": [{"na')
+        with unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
+            status, body, headers = self.call("GET", "/state")
+        self.assertEqual((200, '"2"', ["after the rollback"]),
+                         (status, headers["ETag"], [i["name"] for i in json.loads(body)["items"]]))
+
     def test_a_photo_waits_for_the_item_that_names_it(self):
         # The laptop sends a photo as it's picked, and the item a little later. Shut
         # in between, it can be away for days before the item follows.

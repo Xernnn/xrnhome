@@ -507,9 +507,21 @@ def is_state(doc):
     return isinstance(doc, dict) and type(doc.get("version")) is int
 
 
+def filed_order(history, name):
+    """Where a copy in history/ stands, oldest first: when it was filed, then its number. Not the
+    number alone: once state.json is put back from an older copy the numbers go backwards, and the
+    highest is then the copy that was rolled back from."""
+    try:
+        filed = os.stat(os.path.join(history, name)).st_mtime_ns
+    except OSError:
+        filed = 0
+    return filed, int(name[:-5])
+
+
 def newest_kept(user):
     """The newest copy history/ or daily/ keeps, or None."""
-    for sub, pattern, key in (("history", r"\d+\.json", lambda n: int(n[:-5])),
+    history = user_dir(user, "history")
+    for sub, pattern, key in (("history", r"\d+\.json", lambda n: filed_order(history, n)),
                               ("daily", r"\d{4}-\d{2}-\d{2}\.json", lambda n: n)):
         d = user_dir(user, sub)
         names = [n for n in os.listdir(d) if re.fullmatch(pattern, n)] if os.path.isdir(d) else []
@@ -582,7 +594,7 @@ def keep_old(user, cur):
     # The oldest filed go, not the lowest numbers: once state.json is put back from an older copy
     # the numbers go backwards, and the copy just filed was the lowest, so it went at once.
     names = [n for n in os.listdir(history) if re.fullmatch(r"\d+\.json", n)]
-    names.sort(key=lambda n: (os.stat(os.path.join(history, n)).st_mtime_ns, int(n[:-5])))
+    names.sort(key=lambda n: filed_order(history, n))
     for n in names[:-KEEP_VERSIONS]:
         os.remove(os.path.join(history, n))
 
