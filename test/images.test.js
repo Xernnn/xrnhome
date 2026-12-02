@@ -136,7 +136,7 @@ describe("a photo picked in the laptop version", () => {
       if (!init) {
         return { blob: async () => ({ type: "image/jpeg", from: url }) };
       }
-      sent.push({ url, body: init.body });
+      sent.push({ url, body: init.body, headers: init.headers });
       return { ok: true, status: 201 };
     });
     const picked = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ";
@@ -144,6 +144,8 @@ describe("a photo picked in the laptop version", () => {
     expect(manipulator.manipulateAsync).toHaveBeenCalledWith(picked, [], { compress: 0.75, format: "jpeg" });
     expect(sent).toHaveLength(1);
     expect(sent[0].body.from).toBe("blob:drawn");
+    // With the header that makes the server take the page's cookie for a write.
+    expect(sent[0].headers["X-Xrn-Client"]).toBe("xrnhome");
     expect(saved).toBe(sent[0].url);
     expect(saved).toMatch(/^\/xrnhome\/photos\/.+\.jpg$/);
   });
