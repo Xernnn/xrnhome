@@ -2,7 +2,7 @@ import { Image, Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImageManipulator from "expo-image-manipulator";
 
-import { WEB_ROOT, syncAvailable } from "./homeServer";
+import { WEB_ROOT, authHeaders, syncAvailable } from "./homeServer";
 
 // A card shows a photo at a few hundred pixels, and every byte also goes to the
 // home server, so a 12 megapixel original isn't worth keeping.
@@ -113,7 +113,7 @@ const uploadFromBrowser = async (uri) => {
   const name = newPhotoName(WEB_EXTENSIONS[blob.type] || "jpg");
   const res = await fetch(`${IMAGE_DIR}${name}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/octet-stream" },
+    headers: { ...authHeaders({ browser: true }), "Content-Type": "application/octet-stream" },
     body: blob,
   });
   if (!res.ok) {
