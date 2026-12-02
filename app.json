@@ -113,7 +113,8 @@
           "icon": "./assets/adaptive-icon-monochrome.png",
           "color": "#6C6104"
         }
-      ]
+      ],
+      "./plugins/withXrnSigning"
     ]
   }
 }

@@ -708,6 +708,90 @@ describe("restoring the server's copy", () => {
   });
 });
 
+// Moving to the owner's release key costs one uninstall: Android won't install
+// an update signed with another key, and the uninstall takes everything the
+// phone kept. What comes back is what the server holds: every item with every
+// field, the person's own categories and every photo.
+describe("a phone reinstalled and signed in again", () => {
+  it("gets every item, category and photo back from the server", async () => {
+    const dir = "file:///docs/xrnhome_images/";
+    const uploaded = new Map(); // the server's photos: name -> the file sent
+    const serverFetch = server.fetch;
+    global.fetch = jest.fn(async (url, init = {}) =>
+      url === `${URL}/photos` ? { status: 200, ok: true, json: async () => [...uploaded.keys()] } : serverFetch(url, init)
+    );
+    FileSystem.uploadAsync.mockImplementation(async (url, file) => {
+      uploaded.set(url.slice(`${URL}/photos/`.length), file);
+      return { status: 201 };
+    });
+    FileSystem.getInfoAsync.mockImplementation(async (uri) => ({ exists: uri.startsWith(dir) }));
+
+    await launch();
+    await act(async () => {
+      app.inventory.addCategory("Baby", "household");
+    });
+    await act(async () => {
+      app.inventory.addItem({
+        name: "Milk", room: "food", category: "Fridge", quantity: 2, unit: "L",
+        expiryDate: new Date(2027, 0, 10, 12).toISOString(), note: "the green one", recurring: true,
+        restockUnits: 1, restockPercent: 20, restockMatch: "any", imageUri: `${dir}milk.jpg`,
+      });
+      app.inventory.addItem({ name: "Wipes", room: "household", category: "Baby", quantity: 3, imageUri: `${dir}wipes.jpg` });
+      app.inventory.addItem({ name: "Rice", room: "food", category: "Cupboard", quantity: 1 });
+    });
+    const milk = app.inventory.items.find((item) => item.name === "Milk");
+    await act(async () => {
+      app.inventory.updateItem(milk.id, { quantity: 1, openedPercent: 50 }, { action: "Used some", quantityChange: -1 });
+    });
+    await wait(16000);
+    const before = app.inventory.items;
+    const categories = app.inventory.categories;
+    expect(server.doc.items).toHaveLength(3);
+    expect([...uploaded.keys()].sort()).toEqual(["milk.jpg", "wipes.jpg"]);
+    expect(before.find((item) => item.name === "Milk").history.length).toBeGreaterThan(0);
+    await quit();
+
+    // Uninstalled: nothing of the phone's is left, the login included.
+    await AsyncStorage.clear();
+    SecureStore.getItemAsync.mockResolvedValue(null);
+    FileSystem.getInfoAsync.mockImplementation(async () => ({ exists: false }));
+    FileSystem.uploadAsync.mockClear();
+    const downloaded = [];
+    FileSystem.downloadAsync.mockImplementation(async (url, to) => {
+      const name = url.slice(`${URL}/photos/`.length);
+      if (!uploaded.has(name)) return { status: 404 };
+      downloaded.push([name, to]);
+      return { status: 200 };
+    });
+
+    await launch();
+    expect(app.inventory.items).toEqual([]);
+    expect(app.sync.server).toBeNull();
+    await act(async () => {
+      await app.sync.connect({ url: URL, user: "alex", password: "secret" });
+    });
+    // A phone that never synced is asked first; it never sends its empty list.
+    expect(app.sync.status).toMatchObject({ state: "conflict", reason: "other", serverCount: 3 });
+    const puts = server.puts;
+    let result;
+    await act(async () => {
+      result = await app.sync.restore();
+    });
+    expect(result).toEqual({ count: 3, missing: 0 });
+    const sorted = (items) => [...items].sort((a, b) => a.id.localeCompare(b.id));
+    expect(sorted(app.inventory.items)).toEqual(sorted(before));
+    expect(app.inventory.categories).toEqual(categories);
+    expect(downloaded.sort()).toEqual([
+      ["milk.jpg", `${dir}milk.jpg.part`],
+      ["wipes.jpg", `${dir}wipes.jpg.part`],
+    ]);
+    // And nothing is sent back for it, nor the photos again.
+    await wait(2 * 60000);
+    expect(server.puts).toBe(puts);
+    expect(FileSystem.uploadAsync).not.toHaveBeenCalled();
+  });
+});
+
 describe("a login the server turns down", () => {
   it("isn't tried again on a timer, only when the person asks", async () => {
     server.refuse = 401;

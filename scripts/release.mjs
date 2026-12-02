@@ -9,11 +9,13 @@
 // it in a commit of its own beforehand to keep the tree clean. Then the native project is
 // regenerated (expo prebuild, android/ is not in git), Gradle builds the release APK, and it goes
 // up with an app.json that names it. The installed app looks every few hours, or at once from
-// Settings → Check for updates.
+// Settings → Check for updates. The APK is signed with the owner's release key, which the other
+// xrn phone apps share, read through ../xrn-signing.properties beside the repo
+// (plugins/withXrnSigning.js); without that file nothing is built.
 //
 // Reads ~/.config/xrnhome/release.json:
 //   { "server": "https://<host>/xrnhome", "ssh": ["<ssh-host>", "<another way in>"],
-//     "signer": "<SHA-256 of the installed app's signing certificate>" }
+//     "signer": "<SHA-256 of the release key's certificate, which the installed app has>" }
 // and uses the first ssh host that answers. The address never enters the repo. Android installs
 // an update only if it's signed with the same key as the installed app, so a build signed any
 // other way, or whose signer can't be read, stops here instead of failing on the phone.
@@ -42,6 +44,12 @@ if (flags.some((flag) => flag !== "--web" && flag !== "--force")) {
 const refusals = guard.treeRefusals(ROOT);
 if (refusals.length && !flags.includes("--force")) {
   console.error(`Not released: ${refusals.join("\n")}\n(--force releases this tree anyway)`);
+  process.exit(1);
+}
+// Not even --force builds an APK the key can't sign: no phone would install it.
+const unsigned = flags.includes("--web") ? [] : guard.signingRefusals(ROOT);
+if (unsigned.length) {
+  console.error(`Not released: ${unsigned.join("\n")}`);
   process.exit(1);
 }
 
