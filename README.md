@@ -193,7 +193,8 @@ It listens on `127.0.0.1:5236` (`--host` and `--port` change that). Publish it
 over HTTPS under `/xrnhome` with a reverse proxy such as Tailscale Funnel or
 Caddy; it works whether the proxy strips that prefix or not. Then, in the app,
 go to Settings → Home server and enter `https://<your-host>/xrnhome` with your
-user name and password. The app only takes an `https://` address.
+user name and password; the password box also takes a device login (`xrndev_…`),
+which is sent as that device's own. The app only takes an `https://` address.
 
 A wrong password is answered after two seconds, and ten different wrong logins
 from one address within 15 minutes shut that address out until they age out.
@@ -272,7 +273,8 @@ counting in %, and the next one you buy starts at 100%.
 When an item runs out, its expiry date is cleared too, since the date belonged
 to the stock that is gone. The app remembers that the item has one and asks for
 the new date when you buy more. Adding more of something you still have keeps the
-earlier of the two dates.
+earlier of the two dates, unless that date has passed: then it goes, and the app
+asks for the new one.
 
 On a card, minus and plus move the open unit by 10% for an item counted in %.
 Hold plus to add a whole new one. The item's page has "Bought more" for any
