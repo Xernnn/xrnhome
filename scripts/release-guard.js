@@ -1,6 +1,8 @@
 // What stops scripts/release.mjs before it builds or uploads anything, and the
 // signer check after the build. Tested in test/release.test.js.
 const { execFileSync } = require("child_process");
+const fs = require("fs");
+const path = require("path");
 
 // The branch releases are made from.
 const RELEASE_BRANCH = "master";
@@ -16,6 +18,19 @@ function treeRefusals(root) {
   const changed = git("status", "--porcelain");
   if (changed) out.push(`not committed:\n${changed}`);
   return out;
+}
+
+// Where release builds find the owner's release key (plugins/withXrnSigning.js):
+// beside the repo, so only the main checkout has it.
+const signingProperties = (root) => path.join(root, "..", "xrn-signing.properties");
+
+// Why a release can't be signed from `root`; empty if it can. Without the file
+// Gradle leaves the APK unsigned, which no phone installs.
+function signingRefusals(root) {
+  const file = signingProperties(root);
+  return fs.existsSync(file)
+    ? []
+    : [`no ${file}: release builds are signed with the xrn release key, read through it (plugins/withXrnSigning.js)`];
 }
 
 // release.json's "signer", the installed app's certificate SHA-256, as
@@ -41,4 +56,4 @@ function checkSigner(cert, signer) {
   }
 }
 
-module.exports = { RELEASE_BRANCH, treeRefusals, pinnedSigner, checkSigner };
+module.exports = { RELEASE_BRANCH, treeRefusals, signingRefusals, signingProperties, pinnedSigner, checkSigner };
