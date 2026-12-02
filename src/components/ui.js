@@ -17,7 +17,6 @@ import { Text } from "./Text";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import {
-  FIGURES,
   RADIUS,
   SPACING,
   TYPE,
@@ -561,37 +560,6 @@ export function ItemThumb({ item, size, radius = 12, iconSize = 22 }) {
   );
 }
 
-// A small green action inside a list row.
-// A filter that can be on or off, with an optional count.
-export function Chip({ label, count, selected = false, onPress }) {
-  const { styles } = useStyles();
-  return (
-    <TouchableOpacity
-      activeOpacity={0.7}
-      style={[styles.chip, selected && styles.chipOn]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-    >
-      <Text
-        style={[styles.chipLabel, selected && styles.chipLabelOn]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.3}
-      >
-        {label}
-      </Text>
-      {count != null ? (
-        <Text
-          style={[styles.chipCount, selected && styles.chipLabelOn]}
-          maxFontSizeMultiplier={1.3}
-        >
-          {count}
-        </Text>
-      ) : null}
-    </TouchableOpacity>
-  );
-}
-
 // Gives what's inside a small bounce whenever `value` changes, but not on arrival.
 export function Pop({ value, style, children }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -614,6 +582,7 @@ export function Pop({ value, style, children }) {
   );
 }
 
+// A small green action inside a list row.
 export function TagButton({ label, onPress, accessibilityLabel }) {
   const { styles } = useStyles();
   return (
@@ -758,34 +727,6 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
       marginLeft: 4,
       marginBottom: 10,
-    },
-    chip: {
-      flexDirection: "row",
-      alignItems: "center",
-      height: 34,
-      paddingHorizontal: 14,
-      borderRadius: RADIUS.pill,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    chipOn: {
-      backgroundColor: colors.textPrimary,
-      borderColor: colors.textPrimary,
-    },
-    chipLabel: {
-      fontSize: 13.5,
-      fontWeight: "600",
-      color: colors.textPrimary,
-    },
-    chipLabelOn: {
-      color: colors.background,
-    },
-    chipCount: {
-      marginLeft: 6,
-      ...FIGURES,
-      fontSize: 12,
-      color: colors.textSecondary,
     },
     pageTitleRow: {
       flexDirection: "row",
