@@ -84,7 +84,8 @@ Import data.
   photos. The home server does.
 - **Photos that stick** — pictures are shrunk to 1280 pixels on the long side and
   copied into the app's own storage, so they survive the system clearing its
-  photo picker cache.
+  photo picker cache. Every one is drawn again on the way, so nothing the camera
+  wrote into the file (where it was taken, when, the camera's serial) goes along.
 - **Careful with your data** — if the saved list is ever damaged, the app recovers
   what it can and keeps the damaged copy instead of starting empty. It won't send
   an empty or recovered list over the home server's copy without asking, and a
@@ -167,11 +168,16 @@ installer. The script reads `~/.config/xrnhome/release.json`:
 { "server": "https://<your-host>/xrnhome", "ssh": ["<ssh-host>"], "signer": "<SHA-256>" }
 ```
 
-The local build needs the Android SDK, NDK 27.1 and JDK 17. Android only
-installs an update signed with the same key as the app already on the phone, so
-`signer` is that key's certificate SHA-256 (`apksigner verify --print-certs`),
-and an APK signed with any other key, or whose signer can't be read, isn't
-published.
+The local build needs the Android SDK, NDK 27.1 and JDK 17. It signs the APK
+with your own release key, read from `xrn-signing.properties` in the folder
+that holds the repo (`storeFile`, relative to that folder, `storePassword`,
+`keyAlias`, `keyPassword`; `plugins/withXrnSigning.js` puts it into the build),
+and builds nothing without that file. Android only installs an update signed
+with the same key as the app already on the phone, so `signer` is that key's
+certificate SHA-256 (`apksigner verify --print-certs`), and an APK signed with
+any other key, or whose signer can't be read, isn't published. A phone that has
+the app signed with another key needs it uninstalled once, then the new build
+installed, connected and restored from the server (Settings → Home server).
 
 ## Your home server
 
@@ -181,7 +187,12 @@ plus their photos, and checks logins against an htpasswd file with bcrypt hashes
 (Radicale's works as it is). A device can sign in with a device token of its own
 instead (`Authorization: Bearer xrndev_…`): one login per device, for the
 services it uses, kept as a SHA-256 in `device-tokens.json` beside the users file
-and revoked on its own. Use Python 3.14.7 or newer: older versions answer a
+and revoked on its own. The laptop version signs in once instead, on the
+server's sign-in page, and then carries a cookie (`xrn_session`, HttpOnly,
+SameSite=Strict, 30 days) signed with `session.key`, which the server makes
+beside the users file on first start. Other servers reading the same users file
+can take the same cookie and share `signed-out.json` there, so signing out ends
+the cookie everywhere. A new password ends every session. Use Python 3.14.7 or newer: older versions answer a
 malformed request with no HTTP status line, which the server tests check for.
 
 ```bash
@@ -231,8 +242,10 @@ python3 -m unittest server/test_xrnhome_sync.py    # needs bcrypt
 node scripts/release.mjs --web     # build the web version and put it on the server
 ```
 
-Then open `https://<your-host>/xrnhome/` in a browser. It asks for the same login
-as the phone, and the browser keeps it, so no password is stored by the app.
+Then open `https://<your-host>/xrnhome/` in a browser and sign in with the same
+login as the phone. The browser gets a cookie for 30 days, and the password isn't
+sent again or kept anywhere. Settings → Home server → Sign out ends the cookie on
+the server as well.
 
 It holds the same items under the same rules, with a few differences. Photos are
 chosen from your files and go straight to the server, so adding one needs a
@@ -325,6 +338,8 @@ assets/                 the tile (icon.svg, icon-16.svg for the smallest sizes),
                         the app icons, splash image and logo drawn from it, and
                         MiSans for Android
 public/                 MiSans and the favicon for the laptop version
+plugins/                withXrnSigning.js, which signs release builds with
+                        your release key
 server/                 the home server and its tests
 scripts/release.mjs     builds the APK or the laptop version and publishes it to
                         the home server; release-guard.js holds its checks
