@@ -64,7 +64,7 @@ export async function fileSha256(path) {
   try {
     const hash = createSha256();
     for (;;) {
-      const bytes = handle.readBytes(HASH_CHUNK);
+      const bytes = await handle.readBytes(HASH_CHUNK);
       if (!bytes.length) {
         break;
       }
