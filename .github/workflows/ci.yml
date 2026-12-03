@@ -17,9 +17,9 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          # react-native 0.81 needs 20.19.4 or newer, as the README says; 22 is
-          # the oldest LTS line still supported.
-          node-version: 22
+          # Expo SDK 58 needs 22.13 or newer (or 24.3, or 26), as the README
+          # says; 22 is the oldest LTS line still supported.
+          node-version: 24
           cache: npm
 
       - run: npm ci

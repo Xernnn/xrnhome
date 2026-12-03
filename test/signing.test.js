@@ -109,3 +109,31 @@ describe("the release script", () => {
     expect(script.slice(at("const unsigned"), at("const { server"))).not.toMatch(/--force/);
   });
 });
+
+// Expo SDK 58's template turns R8 on for release builds. Without keep rules
+// checked on the phone, a class R8 drops or renames shows only as a crash there,
+// and a build that crashes at start can't update itself again: release builds stay
+// as they were until that check is made.
+describe("a release build's code", () => {
+  const templateProperties = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xrnhome-template-"));
+    try {
+      const tgz = path.join(path.dirname(require.resolve("expo/package.json")), "template.tgz");
+      execFileSync("tar", ["-xzf", tgz, "-C", dir, "package/android/gradle.properties"]);
+      return fs.readFileSync(path.join(dir, "package/android/gradle.properties"), "utf8");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("isn't shrunk by R8", () => {
+    const { plugins } = require("../app.json").expo;
+    const props = plugins.find((plugin) => plugin[0] === "expo-build-properties");
+    expect(props?.[1]?.android?.enableMinifyInReleaseBuilds).toBe(false);
+  });
+
+  it("is told so through the setting the template reads", () => {
+    expect(templateProperties()).toMatch(/^android\.enableMinifyInReleaseBuilds=/m);
+    expect(templateGradle()).toMatch(/findProperty\('android\.enableMinifyInReleaseBuilds'\)/);
+  });
+});

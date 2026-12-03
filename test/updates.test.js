@@ -20,6 +20,8 @@ jest.mock("expo-file-system/legacy", () => ({
   deleteAsync: jest.fn(async () => {}),
   createDownloadResumable: jest.fn(),
 }));
+// As expo-file-system has it since SDK 58: readBytes() answers with a promise,
+// readBytesSync() with the bytes.
 jest.mock("expo-file-system", () => ({
   File: class {
     constructor(path) {
@@ -28,12 +30,14 @@ jest.mock("expo-file-system", () => ({
     open() {
       const bytes = mockDisk.get(this.path);
       let at = 0;
+      const readBytesSync = (n) => {
+        const out = bytes.subarray(at, at + n);
+        at += out.length;
+        return out;
+      };
       return {
-        readBytes: (n) => {
-          const out = bytes.subarray(at, at + n);
-          at += out.length;
-          return out;
-        },
+        readBytesSync,
+        readBytes: async (n) => readBytesSync(n),
         close: () => {},
       };
     }

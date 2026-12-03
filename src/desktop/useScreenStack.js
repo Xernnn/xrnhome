@@ -55,6 +55,15 @@ export function useScreenStack() {
           guard(() => setStack((prev) => [...prev.slice(0, at), screen(name, params)]));
         }
       },
+      // Back to a screen further down, as navigate; one that isn't there takes
+      // the top one's place.
+      popTo: (name, params) =>
+        guard(() =>
+          setStack((prev) => {
+            const at = prev.findIndex((entry) => entry.name === name);
+            return [...prev.slice(0, at < 0 ? -1 : at), screen(name, params)];
+          })
+        ),
       goBack: () => guard(() => setStack((prev) => prev.slice(0, -1))),
       popToTop: () => guard(() => setStack([])),
       replace: (name, params) =>
