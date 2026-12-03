@@ -44,7 +44,8 @@ Import data.
   due within four days is flagged on its card and counted in a banner at the top
   of its tab, whose **Show** narrows the tab to just those. With Expiry reminders
   on in Settings, a notification at 9 in the morning tells you four days ahead
-  and on the day. When you buy more of something that had a date, the app asks
+  and on the day. On Android 14 and later it comes at 9 sharp once you allow
+  exact alarms: Settings shows **Allow exact time** until you do. When you buy more of something that had a date, the app asks
   for the new one.
 - **Shopping list** — type anything you need into the box on the Shopping tab,
   or flag items you always re-buy so they land under "To buy" when they run
@@ -340,6 +341,9 @@ assets/                 the tile (icon.svg, icon-16.svg for the smallest sizes),
 public/                 MiSans and the favicon for the laptop version
 plugins/                withXrnSigning.js, which signs release builds with
                         your release key
+modules/xrn-exact-alarms/
+                        the app's own native module: whether Android lets it
+                        set exact alarms
 server/                 the home server and its tests
 scripts/release.mjs     builds the APK or the laptop version and publishes it to
                         the home server; release-guard.js holds its checks
