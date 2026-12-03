@@ -220,6 +220,13 @@ export default function SettingsScreen({ navigation }) {
               onValueChange={handleReminders}
             />
           ) : null}
+          {reminders.enabled && reminders.exactBlocked ? (
+            <GroupRow
+              icon="alarm"
+              title="Allow exact time"
+              onPress={() => reminders.allowExact()}
+            />
+          ) : null}
           <GroupRow
             first={!reminders.supported}
             icon="tag-multiple-outline"
