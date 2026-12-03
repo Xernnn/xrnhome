@@ -10,12 +10,15 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AppState } from "react-native";
 
 import { useInventory } from "./InventoryContext";
 import { reminderPlan } from "../utils/inventoryLogic";
 import {
+  allowExactReminders,
   askForReminders,
   clearReminders,
+  exactRemindersBlocked,
   remindersSupported,
   scheduleReminders,
 } from "../utils/reminders";
@@ -30,6 +33,21 @@ export function RemindersProvider({ children }) {
   const [enabled, setEnabledState] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const scheduled = useRef(null);
+  const [exactBlocked, setExactBlocked] = useState(exactRemindersBlocked);
+
+  // Alarms & reminders is a page in the phone's settings: what the owner chose
+  // there shows when the app comes back to the front.
+  useEffect(() => {
+    if (!remindersSupported) {
+      return undefined;
+    }
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") {
+        setExactBlocked(exactRemindersBlocked());
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     loadRemindersSetting().then((saved) => {
@@ -56,7 +74,8 @@ export function RemindersProvider({ children }) {
       return undefined;
     }
     const plan = reminderPlan(items);
-    const signature = JSON.stringify(plan);
+    // An alarm stays as it was set, so a change here sets them all again.
+    const signature = JSON.stringify([plan, exactBlocked]);
     if (signature === scheduled.current) {
       return undefined;
     }
@@ -65,7 +84,7 @@ export function RemindersProvider({ children }) {
       scheduleReminders(plan);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [items, enabled]);
+  }, [items, enabled, exactBlocked]);
 
   // Returns whether they ended up on: the system can say no.
   const setEnabled = useCallback(async (value) => {
@@ -79,9 +98,20 @@ export function RemindersProvider({ children }) {
     return next;
   }, []);
 
+  const allowExact = useCallback(async () => {
+    await allowExactReminders();
+    setExactBlocked(exactRemindersBlocked());
+  }, []);
+
   const value = useMemo(
-    () => ({ supported: remindersSupported, enabled: !!enabled, setEnabled }),
-    [enabled, setEnabled]
+    () => ({
+      supported: remindersSupported,
+      enabled: !!enabled,
+      setEnabled,
+      exactBlocked,
+      allowExact,
+    }),
+    [enabled, setEnabled, exactBlocked, allowExact]
   );
 
   return (
