@@ -71,6 +71,24 @@ describe("a form's page in the browser", () => {
   });
 
   it("is left alone on the phone", () => {
-    expect(formPage("android")).toEqual({});
+    expect(formPage("android", 33)).toEqual({});
+  });
+});
+
+describe("a page opening on the phone", () => {
+  // React Navigation 7 slides pages in from the right on Android 14 and later;
+  // 6 grew them from the middle, as they still do.
+  it("grows from the middle on Android 14 and later", () => {
+    expect(formPage("android", 34)).toEqual({ animation: "scale_from_center" });
+    expect(formPage("android", 35)).toEqual({ animation: "scale_from_center" });
+  });
+
+  it("is as it was on older Android, where both versions agree", () => {
+    expect(formPage("android", 29)).toEqual({});
+  });
+
+  it("comes up from the bottom when it's the Add form", () => {
+    const app = fs.readFileSync(path.join(root, "App.js"), "utf8");
+    expect(app).toMatch(/name="AddItem"[\s\S]*?\{ \.\.\.FORM_PAGE, presentation: "modal", animation: undefined \}/);
   });
 });

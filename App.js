@@ -73,7 +73,8 @@ function TabStack({ mainName, mainComponent, mainParams }) {
       <Stack.Screen
         name="AddItem"
         component={AddItemScreen}
-        options={{ ...FORM_PAGE, presentation: "modal" }}
+        // The platform's own modal: the sheet up from the bottom.
+        options={{ ...FORM_PAGE, presentation: "modal", animation: undefined }}
       />
     </Stack.Navigator>
   );
