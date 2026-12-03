@@ -112,6 +112,14 @@
           "color": "#6C6104"
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ],
       "./plugins/withXrnSigning"
     ]
   }
