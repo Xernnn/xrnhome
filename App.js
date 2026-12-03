@@ -73,7 +73,8 @@ function TabStack({ mainName, mainComponent, mainParams }) {
       <Stack.Screen
         name="AddItem"
         component={AddItemScreen}
-        options={{ ...FORM_PAGE, presentation: "modal" }}
+        // The platform's own modal: the sheet up from the bottom.
+        options={{ ...FORM_PAGE, presentation: "modal", animation: undefined }}
       />
     </Stack.Navigator>
   );
@@ -179,7 +180,7 @@ function RootNavigation() {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          sceneContainerStyle: PAGE,
+          sceneStyle: PAGE,
           // xrnrule's bar: on the card grey, a pill behind the picked tab's icon.
           tabBarActiveTintColor: colors.textPrimary,
           tabBarInactiveTintColor: colors.textSecondary,
@@ -192,12 +193,16 @@ function RootNavigation() {
             backgroundColor: colors.tabBar,
             borderTopColor: colors.border,
             height: 68 + bottom,
-            paddingBottom: 10 + bottom,
-            paddingTop: 8,
+            // Each tab adds 5 of its own all round.
+            paddingBottom: 5 + bottom,
+            paddingTop: 3,
             display: FORM_SCREENS.includes(getFocusedRouteNameFromRoute(route))
               ? "none"
               : "flex",
           },
+          // The pill gets the height the label leaves; no width, so it and the
+          // update dot are placed from the middle of the tab.
+          tabBarIconStyle: { flex: 1, width: 0 },
           tabBarLabelStyle: {
             ...TYPE.tab,
             fontFamily: FONT_FAMILY,
@@ -236,6 +241,7 @@ function RootNavigation() {
                     height: 10,
                     borderRadius: 5,
                     top: 2,
+                    end: -13, // its left edge 3 right of the middle
                   },
                 }
               : undefined

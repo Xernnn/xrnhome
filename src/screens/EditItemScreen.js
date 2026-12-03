@@ -80,7 +80,9 @@ export default function EditItemScreen({ navigation, route }) {
     if (duplicate) {
       mergeItems(itemId, duplicate.id, changes);
       haptics.success();
-      navigation.navigate("ItemDetail", { itemId: duplicate.id });
+      // Back to the item's page under the form, now the other item's. navigate()
+      // would open another page on top and leave the form under it.
+      navigation.popTo("ItemDetail", { itemId: duplicate.id });
       return;
     }
 
