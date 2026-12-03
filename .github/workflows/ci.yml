@@ -19,7 +19,7 @@ jobs:
         with:
           # Expo SDK 58 needs 22.13 or newer (or 24.3, or 26), as the README
           # says; 22 is the oldest LTS line still supported.
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
