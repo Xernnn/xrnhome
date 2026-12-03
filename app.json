@@ -95,6 +95,7 @@
       ],
       "@react-native-community/datetimepicker",
       "expo-secure-store",
+      "expo-sharing",
       [
         "expo-splash-screen",
         {
