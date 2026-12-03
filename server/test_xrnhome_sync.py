@@ -1,8 +1,10 @@
-"""Tests for xrnhome-sync.py: the If-Match rule, photos, kept copies, releases, logins.
+"""Tests for xrnhome-sync.py: the If-Match rule, photos, kept copies, releases, logins, the
+laptop version's sign-in.
 
     python3 -m unittest server/test_xrnhome_sync.py     (from the repo root; needs bcrypt)
 """
 import base64
+import concurrent.futures
 import hashlib
 import http.client
 import importlib.util
@@ -11,6 +13,8 @@ import json
 import os
 import socket
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -49,6 +53,7 @@ class SyncServerTest(unittest.TestCase):
         srv.auth_cache.clear()
         srv.refused.clear()
         srv.pruned.clear()
+        srv.session_key = srv.load_session_key()
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), srv.Handler)
         self.httpd.daemon_threads = True
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -80,11 +85,15 @@ class SyncServerTest(unittest.TestCase):
             f.write(text)
 
     def test_the_laptop_page_is_behind_the_login(self):
+        # Without it the page is the sign-in page, which never asks for the browser's password box:
+        # that box's password went with every request after, and the browser could keep it.
         self.put_web("index.html", "<html>")
-        for path in ("/xrnhome/", "/xrnhome", "/"):
-            status, _, headers = self.call("GET", path, password=None)
+        for path in ("/xrnhome/", "/xrnhome", "/", "/index.html"):
+            status, body, headers = self.call("GET", path, password=None)
             self.assertEqual(401, status, path)
-            self.assertIn("Basic", headers["WWW-Authenticate"])
+            self.assertIsNone(headers["WWW-Authenticate"], path)
+            self.assertIn(b'<form id="sign-in"', body, path)
+            self.assertIn("text/html", headers["Content-Type"])
         self.assertEqual(b"<html>", self.call("GET", "/xrnhome/")[1])
         self.assertEqual(b"<html>", self.call("GET", "/xrnhome")[1])
 
@@ -127,7 +136,7 @@ class SyncServerTest(unittest.TestCase):
         for path, login, status, header in (("/health", False, b"200", b"Content-Length: 2"),
                                             ("/xrnhome/", True, b"200", b"Content-Length: 6"),
                                             ("/state", True, b"200", b'ETag: "1"'),
-                                            ("/xrnhome/", False, b"401", b"WWW-Authenticate: Basic")):
+                                            ("/xrnhome/", False, b"401", b"Content-Type: text/html")):
             answer = self.head(path, login)
             self.assertRegex(answer, rb"^HTTP/1\.[01] " + status + rb" ", path)
             self.assertIn(header, answer, path)
@@ -720,6 +729,296 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual(["waiting.jpg"], os.listdir(folder))
         self.call("PUT", "/state", snapshot("Milk", photo="waiting.jpg"), {"If-Match": '"1"'})
         self.assertEqual(200, self.call("GET", "/photos/waiting.jpg")[0])
+
+    # ---- the laptop version's sign-in cookie -------------------------------------------------------
+
+    def raw(self, method, path, body=b"", headers=None):
+        """(status, body, response) of a request sent with exactly [headers]."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        conn.request(method, path, body=body, headers=headers or {})
+        res = conn.getresponse()
+        answer = res.status, res.read(), res
+        conn.close()
+        return answer
+
+    @staticmethod
+    def basic(password=RIGHT):
+        return "Basic " + base64.b64encode(":".join(("alex", password)).encode()).decode()
+
+    def sign_in(self, password=RIGHT, addr="198.51.100.20"):
+        """(status, the cookie as a Cookie header sends it, or None, the response)."""
+        status, _, res = self.raw("POST", "/xrnhome/api/session", headers={
+            "Authorization": self.basic(password), "X-Xrn-Client": "xrnhome", "X-Forwarded-For": addr})
+        set_cookie = res.getheader("Set-Cookie")
+        return status, set_cookie.split(";")[0] if set_cookie else None, res
+
+    @staticmethod
+    def as_page(cookie, **more):
+        """What the laptop version's own requests send: the cookie and X-Xrn-Client, no password."""
+        return {"Cookie": cookie, "X-Xrn-Client": "xrnhome", **more}
+
+    def a_cookie(self, expires):
+        """A login cookie as make_session makes it, running out at [expires]."""
+        who = base64.urlsafe_b64encode(b"alex").decode().rstrip("=")
+        body = f"{who}.{expires}"
+        return f"{srv.SESSION_COOKIE}={body}.{srv.session_mac(body, srv.password_tag('alex'))}"
+
+    def shared_list(self):
+        """signed-out.json beside the users file: what every server that takes the cookie reads."""
+        return os.path.join(os.path.dirname(srv.args.users), "signed-out.json")
+
+    def read_list(self):
+        try:
+            with open(self.shared_list(), encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {}
+
+    def write_list(self, doc):
+        """The shared list as another server (the hub) writes it: a new file in the old one's place."""
+        with open(self.shared_list() + ".test", "w", encoding="utf-8") as f:
+            f.write(doc if isinstance(doc, str) else json.dumps(doc))
+        os.replace(self.shared_list() + ".test", self.shared_list())
+
+    @staticmethod
+    def hash_of(cookie):
+        return hashlib.sha256(cookie.partition("=")[2].encode()).hexdigest()
+
+    def test_the_laptop_version_signs_in_once_with_a_cookie_scripts_cant_read(self):
+        # It sent the sync password with every request: the browser's own Basic auth, which the
+        # browser keeps for the session and can save for good.
+        self.put_web("index.html", "<html>")
+        self.put_web("_expo/static/js/web/App-abc.js", "app()")
+        status, cookie, res = self.sign_in()
+        self.assertEqual(200, status)
+        set_cookie = res.getheader("Set-Cookie")
+        for flag in ("HttpOnly", "Secure", "SameSite=Strict", "Path=/", f"Max-Age={30 * 86400}"):
+            self.assertIn(flag, set_cookie)
+        self.assertTrue(cookie.startswith("xrn_session="))
+        page = self.as_page(cookie)
+        # Its own requests, with no password.
+        self.assertEqual(200, self.raw("GET", "/xrnhome/state", headers=page)[0])
+        self.assertEqual(200, self.raw("PUT", "/xrnhome/state", json.dumps(snapshot("Milk")).encode(),
+                                       {**page, "If-Match": '"0"'})[0])
+        self.assertEqual(201, self.raw("PUT", "/xrnhome/photos/a.jpg", b"\xff\xd8", page)[0])
+        self.assertEqual(["a.jpg"], json.loads(self.raw("GET", "/xrnhome/photos", headers=page)[1]))
+        # What its HTML loads can't send a header: the page, its files, a photo in an <img>.
+        alone = {"Cookie": cookie}
+        self.assertEqual((200, b"<html>"), self.raw("GET", "/xrnhome/", headers=alone)[:2])
+        self.assertEqual((200, b"app()"), self.raw("GET", "/xrnhome/_expo/static/js/web/App-abc.js", headers=alone)[:2])
+        self.assertEqual((200, b"\xff\xd8"), self.raw("GET", "/xrnhome/photos/a.jpg", headers=alone)[:2])
+        # The data and every write need the header another site's page can't add.
+        for method, path, body in (("GET", "/state", b""), ("GET", "/photos", b""),
+                                   ("PUT", "/state", json.dumps(snapshot("Junk")).encode()),
+                                   ("PUT", "/photos/b.jpg", b"x")):
+            self.assertEqual(401, self.raw(method, path, body, {**alone, "If-Match": "*"})[0], (method, path))
+        self.assertEqual(["a.jpg"], json.loads(self.raw("GET", "/photos", headers=page)[1]))
+
+    def test_the_phone_still_signs_in_with_its_password_or_its_device_token(self):
+        self.assertEqual(200, self.call("GET", "/state")[0])
+        token, entry = self.a_token()
+        self.write_tokens([entry])
+        self.assertEqual(200, self.bearer(token, "198.51.100.21"))
+        # And a refusal still asks it for Basic auth, as before.
+        self.assertIn("Basic", self.call("GET", "/state", password=None)[2]["WWW-Authenticate"])
+
+    def test_nothing_the_browser_is_refused_asks_for_its_password_box(self):
+        # The box's password is what the browser then sent with every request, and could save.
+        self.put_web("index.html", "<html>")
+        self.put_web("a-1.js", "x")
+        expired = self.a_cookie(int(time.time()) - 5)
+        for path, headers in (("/xrnhome/", {}), ("/xrnhome/a-1.js", {}), ("/xrnhome/photos/a.jpg", {}),
+                              ("/xrnhome/", {"Cookie": expired}), ("/xrnhome/photos/a.jpg", {"Cookie": expired}),
+                              ("/xrnhome/state", self.as_page(expired)), ("/xrnhome/photos", self.as_page("")),
+                              ("/xrnhome/state", {"X-Xrn-Client": "xrnhome", "Authorization": self.basic("nope"),
+                                                  "X-Forwarded-For": "198.51.100.22"})):
+            status, _, res = self.raw("GET", path, headers=headers)
+            self.assertEqual(401, status, path)
+            self.assertIsNone(res.getheader("WWW-Authenticate"), (path, headers))
+        status, _, res = self.raw("POST", "/api/session", headers={
+            "Authorization": self.basic("nope"), "X-Xrn-Client": "xrnhome", "X-Forwarded-For": "198.51.100.23"})
+        self.assertEqual(401, status)
+        self.assertIsNone(res.getheader("WWW-Authenticate"))
+        self.assertIsNone(res.getheader("Set-Cookie"))
+
+    def test_the_sign_in_page_loads_what_it_needs_without_a_login_and_nothing_more(self):
+        self.put_web("index.html", "<html>")
+        self.put_web("fonts/MiSansLatin-Regular.woff2", "font")
+        self.put_web("favicon.ico", "icon")
+        self.put_web("secret.js", "x")
+        status, body, res = self.raw("GET", "/xrnhome/")
+        self.assertEqual(401, status)
+        page = body.decode()
+        csp = res.getheader("Content-Security-Policy")
+        self.assertIn("script-src 'self'", csp)
+        self.assertIn("form-action 'none'", csp)  # the form never posts the password itself
+        self.assertNotIn("<script>", page)  # the CSP takes no inline script
+        self.assertIn('autocomplete="current-password"', page)
+        self.assertIn('aria-label="xrnhome"', page)  # the tile, not the name
+        for path, want in (("/xrnhome/sign-in.js", b"api/session"), ("/sign-in.js", b"X-Xrn-Client"),
+                           ("/xrnhome/fonts/MiSansLatin-Regular.woff2", b"font"), ("/xrnhome/favicon.ico", b"icon")):
+            status, body, res = self.raw("GET", path)
+            self.assertEqual(200, status, path)
+            self.assertIn(want, body, path)
+        self.assertIn("javascript", self.raw("GET", "/xrnhome/sign-in.js")[2].getheader("Content-Type"))
+        for path in ("/xrnhome/secret.js", "/xrnhome/fonts/../secret.js", "/xrnhome/fonts/a.js"):
+            self.assertIn(self.raw("GET", path)[0], (401, 404), path)
+
+    def test_a_cookie_made_up_changed_or_run_out_signs_no_one_in(self):
+        _, cookie, _ = self.sign_in()
+        who, expires, mac = cookie.partition("=")[2].split(".")
+        for bad in (f"{who}.{int(expires) + 1}.{mac}", f"{who}.{expires}.{'0' * 64}", f"{who}.{expires}.é",
+                    self.a_cookie(int(time.time()) - 1).partition("=")[2], "junk", "", "a.b", "...",
+                    f"{base64.urlsafe_b64encode(b'../alex').decode().rstrip('=')}.{expires}.{mac}"):
+            self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(f"xrn_session={bad}".encode("utf-8").decode("latin-1")))[0], bad)
+        self.assertIsNone(srv.check_session(f"{srv.SESSION_COOKIE}=c29ubg.9999999999.éé"))
+
+    def test_a_session_runs_out_after_thirty_days(self):
+        clock = unittest.mock.Mock()
+        clock.time.return_value = 1_900_000_000.0
+        with unittest.mock.patch.object(srv, "time", clock):
+            cookie = f"{srv.SESSION_COOKIE}={srv.make_session('alex')}"
+            clock.time.return_value += srv.SESSION_S - 1
+            self.assertEqual("alex", srv.check_session(cookie))
+            clock.time.return_value += 2
+            self.assertIsNone(srv.check_session(cookie))
+        self.assertEqual(30 * 86400, srv.SESSION_S)
+
+    def test_a_new_password_ends_every_session(self):
+        import bcrypt
+
+        _, cookie, _ = self.sign_in()
+        self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(cookie))[0])
+        with open(srv.args.users, "w") as f:
+            f.write("alex:" + bcrypt.hashpw(b"another", bcrypt.gensalt(4)).decode() + "\n")
+        self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(cookie))[0])
+
+    def test_only_a_password_signs_in_not_a_cookie_or_a_device_token(self):
+        _, cookie, _ = self.sign_in()
+        token, entry = self.a_token()
+        self.write_tokens([entry])
+        for headers in (self.as_page(cookie), {**self.as_page(cookie), "Authorization": f"Bearer {token}"}):
+            status, _, res = self.raw("POST", "/api/session", headers=headers)
+            self.assertEqual(401, status)
+            self.assertIsNone(res.getheader("Set-Cookie"))
+        # Only the page's own request: one without X-Xrn-Client isn't, even with the password.
+        status, _, res = self.raw("POST", "/api/session", headers={"Authorization": self.basic()})
+        self.assertEqual(400, status)
+        self.assertIsNone(res.getheader("Set-Cookie"))
+        # Nor from another site's page, which the browser would send the cookie back for.
+        status, _, res = self.raw("POST", "/api/session", headers={
+            "Authorization": self.basic(), "X-Xrn-Client": "xrnhome",
+            "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"})
+        self.assertEqual((403, None), (status, res.getheader("Set-Cookie")))
+
+    def test_wrong_passwords_at_the_sign_in_lock_the_address_out(self):
+        addr = "198.51.100.30"
+        for n in range(srv.FAIL_LIMIT):
+            self.assertEqual(401, self.sign_in(f"guess{n}", addr)[0])
+        status, cookie, res = self.sign_in(RIGHT, addr)
+        self.assertEqual((429, None), (status, cookie))
+        self.assertEqual(str(srv.FAIL_WINDOW_S), res.getheader("Retry-After"))
+        self.assertEqual(429, self.call("GET", "/state", headers={"X-Forwarded-For": addr})[0], "the phone's way too")
+        self.assertEqual(200, self.sign_in(RIGHT, "198.51.100.31")[0], "another address isn't")
+        # A cookie is no password: one made up guesses nothing and counts for nothing.
+        other = "198.51.100.32"
+        for n in range(srv.FAIL_LIMIT + 2):
+            self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(f"xrn_session=a.{n}.b", **{"X-Forwarded-For": other}))[0])
+        self.assertEqual(200, self.sign_in(RIGHT, other)[0])
+
+    def test_signing_out_ends_the_cookie_here_and_on_every_other_server(self):
+        # Emptying the browser's cookie alone would leave any copy of it signing in for 30 days.
+        expires = int(time.time()) + 8100
+        mine, other = self.a_cookie(expires), self.a_cookie(expires + 1)
+        status, _, res = self.raw("DELETE", "/xrnhome/api/session", headers=self.as_page(mine))
+        self.assertEqual(200, status)
+        self.assertIn("Max-Age=0", res.getheader("Set-Cookie"))
+        self.assertIn("xrn_session=;", res.getheader("Set-Cookie"))
+        self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(mine))[0])
+        self.assertEqual(401, self.raw("GET", "/xrnhome/", headers={"Cookie": mine})[0])
+        self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(other))[0])
+        self.assertEqual(expires, self.read_list()[self.hash_of(mine)])
+        self.assertEqual(0o600, os.stat(self.shared_list()).st_mode & 0o777)
+        # A sign-out with no session of ours puts nothing on the list.
+        before = self.read_list()
+        for cookie in ("xrn_session=junk", self.a_cookie(int(time.time()) - 5), ""):
+            self.assertEqual(200, self.raw("DELETE", "/api/session", headers=self.as_page(cookie))[0])
+        self.assertEqual(before, self.read_list())
+
+    def test_a_cookie_signed_out_on_another_server_is_refused_here(self):
+        expires = int(time.time()) + 8000
+        cookie = self.a_cookie(expires)
+        self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(cookie))[0])
+        self.write_list({**self.read_list(), self.hash_of(cookie): expires})
+        self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(cookie))[0])
+        self.assertEqual(200, self.call("GET", "/state")[0])  # a password still signs in
+
+    def test_a_cookie_another_server_made_signs_in_here(self):
+        # One sign-in for every page on the host: session.key beside the users file is theirs.
+        with open(os.path.join(os.path.dirname(srv.args.users), "session.key"), "rb") as f:
+            key = f.read()
+        self.assertEqual((32, key), (len(key), srv.load_session_key()))
+        who = base64.urlsafe_b64encode(b"alex").decode().rstrip("=")
+        body = f"{who}.{int(time.time()) + 600}"
+        tag = srv.password_tag("alex")
+        mac = __import__("hmac").new(key, f"{body}|{tag}".encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(f"xrn_session={body}.{mac}"))[0])
+
+    def test_a_missing_or_broken_list_breaks_no_sign_in(self):
+        gone, live = self.a_cookie(int(time.time()) + 8200), self.a_cookie(int(time.time()) + 8300)
+        srv.end_session(gone)
+        self.write_list("{half a file")
+        with unittest.mock.patch.object(sys, "stderr", io.StringIO()) as said:
+            for _ in range(3):
+                self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(live))[0])
+                # The list read before the file broke still holds.
+                self.assertEqual(401, self.raw("GET", "/state", headers=self.as_page(gone))[0])
+            self.assertEqual(200, self.sign_in()[0])
+        self.assertEqual(1, said.getvalue().count("signed-out.json"), said.getvalue())  # one line, not one a request
+        os.remove(self.shared_list())
+        self.assertEqual(200, self.raw("GET", "/state", headers=self.as_page(live))[0])
+        self.assertEqual(200, self.sign_in()[0])
+
+    def test_a_new_session_is_never_one_signed_out(self):
+        # A cookie is made from the name, the second it runs out and the password, so a sign-in in
+        # the second of a sign-out (here or on another server) would be handed the cookie just ended.
+        clock = unittest.mock.Mock()
+        clock.time.return_value = 1_900_000_100.5
+        with unittest.mock.patch.object(srv, "time", clock):
+            first = srv.make_session("alex")
+            self.assertEqual("alex", srv.end_session(f"{srv.SESSION_COOKIE}={first}"))
+            again = srv.make_session("alex")
+            self.assertEqual(int(first.split(".")[1]) + 1, int(again.split(".")[1]))
+            self.assertEqual("alex", srv.check_session(f"{srv.SESSION_COOKIE}={again}"))
+
+    def test_servers_signing_out_at_once_keep_every_sign_out(self):
+        # The servers share one file: written without a lock, of two signing out together, one
+        # would undo the other.
+        go = os.path.join(self.tmp.name, "go")
+        script = ("import importlib.util, os, sys, time\n"
+                  "spec = importlib.util.spec_from_file_location('other', sys.argv[1])\n"
+                  "m = importlib.util.module_from_spec(spec)\n"
+                  "spec.loader.exec_module(m)\n"
+                  "m.args = type('Args', (), {'users': sys.argv[2]})()\n"
+                  "while not os.path.exists(sys.argv[4]): time.sleep(0.001)\n"
+                  "for i in range(30): m.sign_out(f'{sys.argv[3]}-{i}.4000000000.x')\n")
+        others = [subprocess.Popen([sys.executable, "-c", script, os.path.join(HERE, "xrnhome-sync.py"),
+                                    srv.args.users, f"server{n}", go]) for n in range(3)]
+        time.sleep(0.3)
+        open(go, "w").close()
+
+        def here(n):
+            for i in range(30):
+                srv.sign_out(f"here{n}-{i}.4000000000.x")
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(here, range(2)))
+        for other in others:
+            self.assertEqual(0, other.wait(timeout=60))
+        listed = self.read_list()
+        for who in ("server0", "server1", "server2", "here0", "here1"):
+            self.assertEqual(30, sum(hashlib.sha256(f"{who}-{i}.4000000000.x".encode()).hexdigest() in listed
+                                     for i in range(30)), who)
 
     # ---- device logins (DeviceTokens) ---------------------------------------------------------
 

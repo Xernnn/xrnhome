@@ -25,7 +25,7 @@ import {
   TopBar,
 } from "../components/ui";
 import { haptics } from "../utils/haptics";
-import { deviceName } from "../utils/homeServer";
+import { SIGNED_OUT, deviceName, signInAgain, signOutOfBrowser } from "../utils/homeServer";
 import { RADIUS, SPACING, TYPE, itemCount as plural } from "../utils/constants";
 
 const CONFLICT_TITLES = {
@@ -47,6 +47,9 @@ export default function HomeServerScreen({ navigation }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The laptop version's session ran out or was signed out elsewhere.
+  const signedOut =
+    !!sync.server?.browser && status.state === "error" && status.message === SIGNED_OUT;
 
   const run = async (work) => {
     setBusy(true);
@@ -294,13 +297,22 @@ export default function HomeServerScreen({ navigation }) {
             {error && status.state !== "conflict" ? (
               <Text style={styles.error}>{error}</Text>
             ) : null}
-            <PillButton
-              label={syncing ? "Syncing" : "Sync now"}
-              icon="sync"
-              onPress={() => sync.syncNow()}
-              disabled={busy || syncing || status.state === "conflict"}
-              style={styles.mainButton}
-            />
+            {signedOut ? (
+              <PillButton
+                label="Sign in"
+                icon="login"
+                onPress={signInAgain}
+                style={styles.mainButton}
+              />
+            ) : (
+              <PillButton
+                label={syncing ? "Syncing" : "Sync now"}
+                icon="sync"
+                onPress={() => sync.syncNow()}
+                disabled={busy || syncing || status.state === "conflict"}
+                style={styles.mainButton}
+              />
+            )}
             <OutlinePill
               label="Restore from the home server"
               icon="cloud-download-outline"
@@ -308,9 +320,13 @@ export default function HomeServerScreen({ navigation }) {
               disabled={busy || syncing}
               style={styles.secondButton}
             />
-            {sync.server.browser ? null : (
+            {signedOut ? null : (
               <View style={styles.disconnect}>
-                <TextButton label="Disconnect" danger onPress={confirmDisconnect} />
+                {sync.server.browser ? (
+                  <TextButton label="Sign out" onPress={signOutOfBrowser} />
+                ) : (
+                  <TextButton label="Disconnect" danger onPress={confirmDisconnect} />
+                )}
               </View>
             )}
           </>
