@@ -94,7 +94,8 @@ Import data.
 
 ## Requirements
 
-- [Node.js](https://nodejs.org/) 20.19.4 or newer (React Native 0.81's minimum)
+- [Node.js](https://nodejs.org/) 22.13 or newer, 24.3 or newer, or 26 and later
+  (Expo SDK 58's minimum; it doesn't take the odd-numbered releases)
 - The [Expo Go](https://expo.dev/go) app on your phone, for development
 
 ## Getting started
@@ -351,8 +352,8 @@ scripts/release.mjs     builds the APK or the laptop version and publishes it to
 
 ## Built with
 
-React Native 0.81, [Expo](https://expo.dev/) (SDK 54),
-[React Navigation](https://reactnavigation.org/),
+React Native 0.88, [Expo](https://expo.dev/) (SDK 58),
+[React Navigation](https://reactnavigation.org/) 7,
 [AsyncStorage](https://react-native-async-storage.github.io/async-storage/) for
 local persistence, and react-native-web for the laptop version. The server is
 Python's standard library plus `bcrypt`. All text, numbers included, is set in
