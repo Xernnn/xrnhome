@@ -743,7 +743,7 @@ class SyncServerTest(unittest.TestCase):
 
     @staticmethod
     def basic(password=RIGHT):
-        return "Basic " + base64.b64encode(f"alex:{password}".encode()).decode()
+        return "Basic " + base64.b64encode(":".join(("alex", password)).encode()).decode()
 
     def sign_in(self, password=RIGHT, addr="198.51.100.20"):
         """(status, the cookie as a Cookie header sends it, or None, the response)."""
