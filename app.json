@@ -2,7 +2,7 @@
   "expo": {
     "name": "xrnhome",
     "slug": "xrnhome",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -24,7 +24,7 @@
         "android.permission.SCHEDULE_EXACT_ALARM"
       ],
       "package": "com.xern.xrnhome",
-      "versionCode": 16,
+      "versionCode": 17,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
