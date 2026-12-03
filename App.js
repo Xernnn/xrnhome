@@ -179,7 +179,7 @@ function RootNavigation() {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          sceneContainerStyle: PAGE,
+          sceneStyle: PAGE,
           // xrnrule's bar: on the card grey, a pill behind the picked tab's icon.
           tabBarActiveTintColor: colors.textPrimary,
           tabBarInactiveTintColor: colors.textSecondary,
