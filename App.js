@@ -36,6 +36,7 @@ import UndoToast from "./src/components/UndoToast";
 import WebDialogs, { installWebDialogs } from "./src/components/WebDialogs";
 import DesktopApp from "./src/desktop/DesktopApp";
 import { formPage } from "./src/utils/webPages";
+import { settingsBadge } from "./src/utils/tabBadge";
 import {
   DESKTOP_WIDTH,
   FONT_FAMILY,
@@ -130,9 +131,9 @@ const TAB_ICONS = {
   Settings: ["cog-outline", "cog"],
 };
 
-function RootNavigation() {
+export function RootNavigation() {
   const { colors, isDark } = useTheme();
-  const { update, server } = useSync();
+  const { update, server, status } = useSync();
   const { problem, items, clearProblem } = useInventory();
   // A fixed tab bar height overrides React Navigation's own inset handling, so
   // the system navigation bar's height has to be added back by hand.
@@ -231,21 +232,7 @@ function RootNavigation() {
         <Tab.Screen
           name="Settings"
           component={SettingsStack}
-          options={
-            update.state === "ready"
-              ? {
-                  tabBarBadge: "",
-                  tabBarBadgeStyle: {
-                    backgroundColor: colors.accent,
-                    minWidth: 10,
-                    height: 10,
-                    borderRadius: 5,
-                    top: 2,
-                    end: -13, // its left edge 3 right of the middle
-                  },
-                }
-              : undefined
-          }
+          options={settingsBadge({ server, status, update }, colors)}
         />
       </Tab.Navigator>
       <UndoToast />
