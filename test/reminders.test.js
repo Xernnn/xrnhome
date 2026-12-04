@@ -184,3 +184,103 @@ describe("reminders already set", () => {
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("reminders at the chosen time", () => {
+  let seen;
+  const Probe = () => {
+    seen = useReminders();
+    return null;
+  };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-03-10T08:00:00"));
+    await AsyncStorage.clear();
+    await AsyncStorage.setItem("xrnhome_reminders", "true");
+    jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({ remove: () => {} }));
+    onPhone(34);
+    mockCanExact = true;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const start = async () => {
+    await act(async () => {
+      TestRenderer.create(
+        <RemindersProvider>
+          <Probe />
+        </RemindersProvider>
+      );
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+  };
+  const scheduledAt = () =>
+    Notifications.scheduleNotificationAsync.mock.calls.map(([request]) =>
+      new Date(request.trigger.date).toString()
+    );
+
+  it("come at 9:00 four days ahead and on the day unless chosen", async () => {
+    await start();
+    expect(seen.time).toEqual({ hour: 9, minute: 0, daysAhead: 4 });
+    expect(scheduledAt()).toEqual([
+      new Date(2026, 2, 16, 9, 0).toString(),
+      new Date(2026, 2, 20, 9, 0).toString(),
+    ]);
+  });
+
+  it("come at the time and days ahead this phone saved", async () => {
+    await AsyncStorage.setItem(
+      "xrnhome_reminder_time",
+      JSON.stringify({ hour: 18, minute: 30, daysAhead: 2 })
+    );
+    await start();
+    expect(scheduledAt()).toEqual([
+      new Date(2026, 2, 18, 18, 30).toString(),
+      new Date(2026, 2, 20, 18, 30).toString(),
+    ]);
+  });
+
+  it("are set again at once when the time changes, and the choice is kept", async () => {
+    await start();
+    Notifications.scheduleNotificationAsync.mockClear();
+    await act(async () => {
+      seen.setTime({ hour: 7, minute: 15 });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(scheduledAt()).toEqual([
+      new Date(2026, 2, 16, 7, 15).toString(),
+      new Date(2026, 2, 20, 7, 15).toString(),
+    ]);
+    Notifications.scheduleNotificationAsync.mockClear();
+    await act(async () => {
+      seen.setTime({ daysAhead: 1 });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(scheduledAt()).toEqual([
+      new Date(2026, 2, 19, 7, 15).toString(),
+      new Date(2026, 2, 20, 7, 15).toString(),
+    ]);
+    expect(JSON.parse(await AsyncStorage.getItem("xrnhome_reminder_time"))).toEqual({
+      hour: 7,
+      minute: 15,
+      daysAhead: 1,
+    });
+  });
+
+  it("fall back to 9:00 and four days for a saved choice that can't be read", async () => {
+    await AsyncStorage.setItem(
+      "xrnhome_reminder_time",
+      JSON.stringify({ hour: 31, minute: "x", daysAhead: 0 })
+    );
+    await start();
+    expect(seen.time).toEqual({ hour: 9, minute: 0, daysAhead: 4 });
+  });
+});

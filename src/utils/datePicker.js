@@ -57,3 +57,28 @@ export const pickDate = (value) => {
     });
   });
 };
+
+// The system's clock dialog, 24-hour, for a time of day. Resolves to
+// { hour, minute }, or null if it was dismissed. Android only: reminders are
+// the phone's.
+export const pickTime = ({ hour, minute }) =>
+  new Promise((resolve) => {
+    if (Platform.OS !== "android") {
+      resolve(null);
+      return;
+    }
+    const value = new Date();
+    value.setHours(hour, minute, 0, 0);
+    DateTimePickerAndroid.open({
+      value,
+      mode: "time",
+      is24Hour: true,
+      onChange: (event, date) =>
+        resolve(
+          event.type === "set" && date
+            ? { hour: date.getHours(), minute: date.getMinutes() }
+            : null
+        ),
+      onError: () => resolve(null),
+    });
+  });
