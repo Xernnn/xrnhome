@@ -491,6 +491,49 @@ export const getExpiryColor = (status, colors) => {
 export const normalizeName = (name) =>
   typeof name === "string" ? name.trim().toLowerCase() : "";
 
+// Every Vietnamese vowel with its marks, by the letter it's written on.
+const VIETNAMESE_BASE = Object.fromEntries(
+  Object.entries({
+    a: "àáạảãâầấậẩẫăằắặẳẵ",
+    e: "èéẹẻẽêềếệểễ",
+    i: "ìíịỉĩ",
+    o: "òóọỏõôồốộổỗơờớợởỡ",
+    u: "ùúụủũưừứựửữ",
+    y: "ỳýỵỷỹ",
+  }).flatMap(([base, marked]) => [...marked].map((ch) => [ch, base]))
+);
+
+// Text as a search sees it: lower case, without accents or tone marks, so "pho"
+// finds "Phở" and "nuoc mam" finds "Nước mắm". Đ is a letter of its own, not a
+// D with a mark, so it's told to become one. Only for finding things: two names
+// that fold the same are still two items.
+export const foldForSearch = (text) => {
+  if (typeof text !== "string") {
+    return "";
+  }
+  let plain;
+  try {
+    plain = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  } catch (error) {
+    // An engine without normalize: Vietnamese's letters by table, at least.
+    plain = text.toLowerCase().replace(/[^\x00-\x7f]/g, (ch) => VIETNAMESE_BASE[ch] || ch);
+  }
+  return plain.replace(/[đĐ]/g, "d").toLowerCase().replace(/\s+/g, " ").trim();
+};
+
+// Whether an item answers a search: every word of it somewhere in the name, the
+// category or the note, accents or not, in any order.
+export const matchesSearch = (item, query) => {
+  const words = foldForSearch(query).split(" ").filter(Boolean);
+  if (words.length === 0) {
+    return true;
+  }
+  const text = foldForSearch(
+    [item.name, item.category, item.note].filter((part) => typeof part === "string").join(" ")
+  );
+  return words.every((word) => text.includes(word));
+};
+
 // Key used to decide whether two entries describe the same item. The same name
 // under two categories is two different things (tissues by the bed and in the
 // kitchen). The room is part of the key because "Other" is in every room.

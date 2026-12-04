@@ -27,12 +27,14 @@ import {
   TYPE,
   categoryColor,
   daysUntilExpiry,
+  foldForSearch,
   getExpiryStatus,
   getRoomCategories,
   getRoomMeta,
   isExpiringSoon,
   isInStock,
   itemCount,
+  matchesSearch,
 } from "../utils/constants";
 
 // Less than a page's margin, so the cards get the room.
@@ -72,7 +74,7 @@ export default function RoomScreen({ navigation, route }) {
     [items, room.key]
   );
   const inStock = useMemo(() => allInRoom.filter(isInStock), [allInRoom]);
-  const query = search.trim().toLowerCase();
+  const query = foldForSearch(search);
   const searching = query.length > 0;
 
   // Soonest first. Tapping the banner narrows the page to these, so nothing on
@@ -89,9 +91,7 @@ export default function RoomScreen({ navigation, route }) {
   // A search looks through everything, in every room, in stock or not.
   const groups = useMemo(() => {
     if (searching) {
-      const matches = items.filter((item) =>
-        item.name.toLowerCase().includes(query)
-      );
+      const matches = items.filter((item) => matchesSearch(item, query));
       return ROOMS.map((entry) => ({
         meta: { label: entry.label, icon: entry.icon, color: colors.textSecondary },
         items: matches.filter((item) => item.room === entry.key),
