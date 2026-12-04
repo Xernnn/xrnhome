@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useInventory } from "../context/InventoryContext";
 import { useTheme } from "../context/ThemeContext";
 import SearchBar from "../components/SearchBar";
+import QuickAddSheet from "../components/QuickAddSheet";
 import ItemCard from "../components/ItemCard";
 import { BLOB_HALF_GAP, BlobGridRow } from "../components/CategoryBlobGrid";
 import { blobRows, columnsFor } from "../utils/blobLayout";
@@ -68,6 +69,7 @@ export default function RoomScreen({ navigation, route }) {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [expiringOnly, setExpiringOnly] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   const allInRoom = useMemo(
     () => items.filter((item) => item.room === room.key),
@@ -121,6 +123,11 @@ export default function RoomScreen({ navigation, route }) {
   const openAddItem = useCallback(
     () => navigation.navigate("AddItem", { room: room.key }),
     [navigation, room.key]
+  );
+  // The quick sheet's More: the whole form, with the name and category so far.
+  const openFullForm = useCallback(
+    (params) => navigation.navigate("AddItem", params),
+    [navigation]
   );
   const openDetail = useCallback(
     (id) => navigation.navigate("ItemDetail", { itemId: id }),
@@ -261,12 +268,20 @@ export default function RoomScreen({ navigation, route }) {
               onPress={toggleSearch}
             />
             {quickAdd ? null : (
-              <RoundIconButton
-                icon="plus"
-                label={`Add to ${room.label}`}
-                outlined
-                onPress={openAddItem}
-              />
+              <>
+                <RoundIconButton
+                  icon="playlist-plus"
+                  label="Quick add"
+                  outlined
+                  onPress={() => setQuickOpen(true)}
+                />
+                <RoundIconButton
+                  icon="plus"
+                  label={`Add to ${room.label}`}
+                  outlined
+                  onPress={openAddItem}
+                />
+              </>
             )}
           </>
         }
@@ -306,6 +321,14 @@ export default function RoomScreen({ navigation, route }) {
           }}
           scrollEventThrottle={64}
           onContentSizeChange={onContentSize}
+        />
+      )}
+      {quickAdd ? null : (
+        <QuickAddSheet
+          visible={quickOpen}
+          room={room.key}
+          onClose={() => setQuickOpen(false)}
+          onMore={openFullForm}
         />
       )}
     </SafeAreaView>

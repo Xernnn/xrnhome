@@ -1,0 +1,39 @@
+// Adding by name alone, as the laptop's box at the top and the phone's quick-add
+// sheet do: type a name, press Enter, type the next. What's typed decides where it
+// goes, the same way in both.
+import { MAX_QUANTITY, normalizeName } from "./constants";
+
+// Where a typed name goes in `room`. A name it already knows goes to where that
+// item is, unless a category was picked with this name typed (`insisted`). The
+// same name can be in two categories, so the last picked one (`chosen`) comes
+// first. `match` is the item it tops up, or null for a new one.
+export const quickAddTarget = (items, room, name, chosen, insisted) => {
+  const typed = normalizeName(name);
+  const sameName = typed
+    ? items.filter((item) => item.room === room && normalizeName(item.name) === typed)
+    : [];
+  const picked = chosen || "Other";
+  const target = insisted
+    ? picked
+    : (sameName.find((item) => item.category === picked) || sameName[0])?.category ||
+      picked;
+  const match = sameName.find((item) => item.category === target) || null;
+  return { typed, target, match };
+};
+
+// A typed count as a whole number of 0 to MAX_QUANTITY; an empty box is one.
+export const quickAddCount = (text) =>
+  text === "" || text == null
+    ? 1
+    : Math.min(MAX_QUANTITY, Math.max(0, Math.floor(Number(text)))) || 0;
+
+// What addItem is given. An item topped up keeps its own unit.
+export const quickAddEntry = ({ name, room, target, match, quantity, unit }) => ({
+  name: name.trim(),
+  room,
+  category: target,
+  quantity,
+  unit: match ? match.unit : unit,
+  openedPercent: null,
+  recurring: false,
+});
