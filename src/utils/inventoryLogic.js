@@ -1111,13 +1111,36 @@ const nameList = (names) =>
     ? names.join(", ")
     : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 
-// The notifications to schedule: one at 9:00 on any day something enters
-// "expiring soon" or reaches its date, so several items make one notification.
-export const reminderPlan = (items, now = new Date()) => {
+// When reminders come unless the person chooses: 9:00, and four days ahead as
+// well as on the day ("expiring soon" on the cards starts at the same four).
+export const REMINDER_DEFAULTS = { hour: 9, minute: 0, daysAhead: EXPIRING_SOON_DAYS };
+export const REMINDER_DAYS_AHEAD = [1, 2, 3, 4, 5, 6, 7];
+
+// A saved choice as the plan reads it; anything unreadable is the default.
+export const cleanReminderTime = (raw) => {
+  const pick = (value, min, max, fallback) =>
+    Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+  const saved = raw && typeof raw === "object" ? raw : {};
+  return {
+    hour: pick(saved.hour, 0, 23, REMINDER_DEFAULTS.hour),
+    minute: pick(saved.minute, 0, 59, REMINDER_DEFAULTS.minute),
+    daysAhead: pick(saved.daysAhead, 1, 7, REMINDER_DEFAULTS.daysAhead),
+  };
+};
+
+// "9:00", "18:30": the time as the phone's 24-hour clock shows it.
+export const reminderTimeText = ({ hour, minute }) =>
+  `${hour}:${String(minute).padStart(2, "0")}`;
+
+// The notifications to schedule: one at the chosen time (9:00 unless changed) on
+// any day something is that many days from its date or reaches it, so several
+// items make one notification.
+export const reminderPlan = (items, now = new Date(), when = REMINDER_DEFAULTS) => {
+  const { hour, minute, daysAhead } = cleanReminderTime(when);
   const days = new Map();
   const add = (date, kind, name) => {
     const at = new Date(date);
-    at.setHours(9, 0, 0, 0);
+    at.setHours(hour, minute, 0, 0);
     if (at.getTime() <= now.getTime()) {
       return;
     }
@@ -1137,7 +1160,7 @@ export const reminderPlan = (items, now = new Date()) => {
     }
     add(expiry, "today", item.name);
     const early = new Date(expiry);
-    early.setDate(early.getDate() - EXPIRING_SOON_DAYS);
+    early.setDate(early.getDate() - daysAhead);
     add(early, "soon", item.name);
   });
   return Array.from(days.values())

@@ -9,6 +9,9 @@ import {
   prepareItems,
   reducer,
   reminderPlan,
+  REMINDER_DEFAULTS,
+  cleanReminderTime,
+  reminderTimeText,
   salvageItems,
   untickChanges,
 } from "../src/utils/inventoryLogic";
@@ -294,6 +297,37 @@ describe("expiry dates", () => {
     expect(plan).toHaveLength(1);
     expect(plan[0].title).toBe("Expires today");
     expect(plan[0].body).toBe("Milk, Eggs");
+  });
+
+  it("comes at the time and that many days ahead when they're chosen", () => {
+    const now = new Date();
+    now.setHours(6, 0, 0, 0);
+    const expiry = dayFromNow(10);
+    const plan = reminderPlan([make({ expiryDate: expiry })], now, {
+      hour: 18,
+      minute: 30,
+      daysAhead: 2,
+    });
+    const day = (offset) => {
+      const at = new Date(expiry);
+      at.setDate(at.getDate() - offset);
+      at.setHours(18, 30, 0, 0);
+      return at.toISOString();
+    };
+    expect(plan.map((p) => [p.title, p.at])).toEqual([
+      ["Expiring soon", day(2)],
+      ["Expires today", day(0)],
+    ]);
+  });
+
+  it("keeps 9:00 and four days ahead for a choice it can't read", () => {
+    expect(cleanReminderTime({ hour: 24, minute: -1, daysAhead: 9 })).toEqual({
+      hour: 9,
+      minute: 0,
+      daysAhead: 4,
+    });
+    expect(cleanReminderTime(null)).toEqual(REMINDER_DEFAULTS);
+    expect(reminderTimeText({ hour: 7, minute: 5 })).toBe("7:05");
   });
 
   it("warns ahead of time as well as on the day", () => {
