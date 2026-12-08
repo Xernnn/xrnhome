@@ -147,6 +147,9 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                 autoCorrect={false}
                 returnKeyType="done"
                 submitBehavior="submit"
+                // The browser's TextInput reads only this, and blurs on Enter
+                // without it. On the phone submitBehavior wins.
+                blurOnSubmit={false}
                 onSubmitEditing={submit}
                 accessibilityLabel="Item name"
               />

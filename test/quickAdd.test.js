@@ -152,6 +152,13 @@ describe("the phone's sheet", () => {
     expect(nameBox().props.submitBehavior).toBe("submit");
   });
 
+  // react-native-web (the laptop version in a narrow window) reads only
+  // blurOnSubmit, and blurs the box after Enter unless it is false.
+  it("keeps the box focused after Enter in the browser too", async () => {
+    await press(renderer.root, (p) => p.label === "Quick add");
+    expect(nameBox().props.blurOnSubmit).toBe(false);
+  });
+
   it("adds each name on Enter, empties the box and stays open for the next", async () => {
     await press(renderer.root, (p) => p.label === "Quick add");
     await type("Milk");
