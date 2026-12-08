@@ -73,7 +73,8 @@ const inSections = (list) =>
   ).filter((section) => section.items.length > 0);
 
 export default function ShoppingScreen({ navigation }) {
-  const { items, addItem, updateItem, deleteItem, showNotice } = useInventory();
+  const { items, addItem, updateItem, deleteItem, showNotice, undo, clearUndo } =
+    useInventory();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -288,6 +289,10 @@ export default function ShoppingScreen({ navigation }) {
     setInCart({});
     if (needing.length > 0) {
       setToDate(needing);
+      // The last tick's "needs a new expiry date" toast asks the same again.
+      if (undo?.type === "expiry" && needing.includes(undo.id)) {
+        clearUndo();
+      }
     }
   };
 

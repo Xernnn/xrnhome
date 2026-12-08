@@ -47,6 +47,8 @@ const mockItems = [
   item("eggs", "Eggs", { expiryWanted: true }), // dated, but not bought this trip
 ];
 const mockUpdateItem = jest.fn();
+const mockClearUndo = jest.fn();
+let mockUndo = null;
 jest.mock("../src/context/InventoryContext", () => ({
   useInventory: () => ({
     items: mockItems,
@@ -54,6 +56,8 @@ jest.mock("../src/context/InventoryContext", () => ({
     updateItem: mockUpdateItem,
     deleteItem: jest.fn(),
     showNotice: jest.fn(),
+    undo: mockUndo,
+    clearUndo: mockClearUndo,
   }),
 }));
 
@@ -91,6 +95,8 @@ const datedNames = () =>
 beforeEach(async () => {
   await AsyncStorage.clear();
   mockUpdateItem.mockClear();
+  mockClearUndo.mockClear();
+  mockUndo = null;
   mockPicked = null;
 });
 afterEach(() => {
@@ -138,4 +144,25 @@ it("asks nothing when nothing bought needs a date", async () => {
   await openWithCart(["yogurt", "rice"]);
   await done();
   expect(sheet().props.visible).toBe(false);
+});
+
+// Ticking Milk off brought up its "needs a new expiry date" toast; the sheet asks
+// the same, so the toast goes when the sheet comes.
+it("takes away the last tick's date toast that the sheet asks again", async () => {
+  mockUndo = { type: "expiry", id: "milk", label: "Milk needs a new expiry date" };
+  await openWithCart(["milk", "rice"]);
+  await done();
+  expect(sheet().props.visible).toBe(true);
+  expect(mockClearUndo).toHaveBeenCalledTimes(1);
+});
+
+it("leaves a toast about anything else alone", async () => {
+  mockUndo = { type: "change", id: "milk", label: "Milk: 1 pc now" };
+  await openWithCart(["milk"]);
+  await done();
+  act(() => renderer.unmount());
+  mockUndo = { type: "expiry", id: "milk", label: "Milk needs a new expiry date" };
+  await openWithCart(["yogurt", "rice"]);
+  await done();
+  expect(mockClearUndo).not.toHaveBeenCalled();
 });
