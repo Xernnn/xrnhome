@@ -50,6 +50,10 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
   const [unit, setUnit] = useState(QUANTITY_UNITS[0]);
   const [added, setAdded] = useState([]); // this time round, newest first
   const nameRef = useRef(null);
+  // The category row scrolls to where the name goes, which can be past the
+  // screen's edge (Other comes last): each chip's x, by label.
+  const chipRow = useRef(null);
+  const chipX = useRef({});
 
   // Every opening starts afresh; the category and unit picked last stay.
   useEffect(() => {
@@ -62,6 +66,21 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
   }, [visible]);
 
   const { typed, target, match } = quickAddTarget(items, room, name, chosen, insisted);
+
+  const showChip = (label, animated) => {
+    const x = chipX.current[label];
+    if (x != null) {
+      chipRow.current?.scrollTo({ x: Math.max(0, x - CHIP_LEAD), animated });
+    }
+  };
+  // A name typed or changed can move it to another category. One tapped is in
+  // view already.
+  useEffect(() => {
+    if (typed && !insisted) {
+      showChip(target, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed ? target : null]);
 
   const submit = () => {
     const clean = name.trim();
@@ -89,11 +108,12 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
     onMore(params);
   };
 
-  const chip = (key, label, picked, onPress, tint, accessibilityLabel) => (
+  const chip = (key, label, picked, onPress, tint, accessibilityLabel, onLayout) => (
     <TouchableOpacity
       key={key}
       activeOpacity={0.7}
       onPress={onPress}
+      onLayout={onLayout}
       style={[
         styles.chip,
         picked && {
@@ -171,6 +191,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                   horizontal
                   keyboardShouldPersistTaps="handled"
                   showsHorizontalScrollIndicator={false}
+                  ref={chipRow}
                   style={styles.chipScroll}
                   contentContainerStyle={styles.chips}
                   accessibilityRole="radiogroup"
@@ -182,7 +203,15 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                       category.label,
                       category.label === target,
                       () => pickCategory(category.label),
-                      categoryColor(category, isDark)
+                      categoryColor(category, isDark),
+                      undefined,
+                      (event) => {
+                        chipX.current[category.label] = event.nativeEvent.layout.x;
+                        // The row has just come up with the first letter typed.
+                        if (category.label === target) {
+                          showChip(category.label, false);
+                        }
+                      }
                     )
                   )}
                 </ScrollView>
@@ -250,6 +279,9 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
     </Modal>
   );
 }
+
+// How much of the chip before the picked one stays in view.
+const CHIP_LEAD = 24;
 
 const createStyles = (colors) =>
   StyleSheet.create({
