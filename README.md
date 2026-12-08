@@ -43,10 +43,13 @@ Import data.
 - **Expiry dates** — give an item an optional expiry date. Anything expired or
   due within four days is flagged on its card and counted in a banner at the top
   of its tab, whose **Show** narrows the tab to just those. With Expiry reminders
-  on in Settings, a notification at 9 in the morning tells you four days ahead
-  and on the day. On Android 14 and later it comes at 9 sharp once you allow
-  exact alarms: Settings shows **Allow exact time** until you do. When you buy more of something that had a date, the app asks
-  for the new one.
+  on in Settings, a notification tells you ahead of the date and again on the
+  day: at 9 in the morning and four days ahead unless you pick another **Time**
+  and **Days ahead** (1 to 7) under the switch. On Android 14 and later it comes
+  at that time sharp once you allow exact alarms: Settings shows **Allow exact
+  time** until you do. When you buy more of something that had a date, the app
+  asks for the new one, and **Done** on the shopping list lists everything just
+  bought that needs one, each with its date button.
 - **Shopping list** — type anything you need into the box on the Shopping tab,
   or flag items you always re-buy so they land under "To buy" when they run
   low, whichever tab they belong to. You choose what "low" means for each item:
@@ -60,11 +63,16 @@ Import data.
   "Ran out", one tap from going back on it. Deleting, finishing a unit and taking
   something off the list all show an undo button for a few seconds, and a form
   with unsaved changes asks before it closes.
+- **Quick to add** — after a shop, the room's quick-add button opens a box: type
+  a name, press Enter, type the next. A name you already have adds to that item;
+  a new one goes to the category you pick, with a count and a unit. **More…**
+  takes the name to the full form, for a photo or a date.
 - **Quick to browse** — items sit three to a row, each category on a panel in
   its own colour, and every card in a category takes that colour too, so a
   category is easy to find at a glance. A card shows a green cart when it's on
   the shopping list and the date when it's close. Search looks through both
-  tabs, including things that have run out.
+  tabs, including things that have run out, in names, categories and notes,
+  with or without accents: "nuoc mam" finds Nước mắm and "pho" finds Phở.
 - **Light and dark** — soft greys rather than stark white or black, in the same
   look as the other xrn apps. Follows your system theme, or pick one in
   Settings.
@@ -73,7 +81,8 @@ Import data.
   15 seconds after the last change, or straight away when you leave the app. A
   new phone, or the same phone after a reinstall, restores everything from it.
   The server also hands out new builds of the app: they download on Wi-Fi, and
-  install after asking.
+  install after asking. A dot on the Settings tab shows when sync is failing
+  (red), when a copy waits for you to pick (amber), or when an update is ready.
 - **The same app on your laptop** — the server also serves the app as a web page,
   laid out for a big screen: the same cards in a wider grid, the shopping list
   always beside them, and a box to add things by typing a name and pressing Enter.
@@ -264,7 +273,7 @@ you have into the basket's box puts it on the list. The box at the top adds thin
 type a name and press Enter, and the cursor stays there for the next one. A name you
 already have adds to that item instead of making a second one. **More…** opens the
 full form, for a photo or an expiry date. In a narrower window you get the phone's
-layout.
+layout, with its quick-add box.
 
 | Key | What it does |
 | --- | --- |
@@ -322,6 +331,8 @@ src/
   components/           the shared building blocks (ui.js), Text in the app's
                         font (Text.js), the item form, item cards, category
                         grid, stepper, search bar, toast, expiry pill, the
+                        phone's quick-add box (QuickAddSheet.js), the expiry
+                        dates after a shop (DatesSheet.js), the
                         browser's stand-in for the phone's dialogs, and the
                         laptop version's one-tab lock (OneTab.js)
   desktop/              the page the laptop version puts round the app's
