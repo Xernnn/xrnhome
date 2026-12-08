@@ -206,6 +206,31 @@ describe("the phone's sheet", () => {
     ]);
   });
 
+  // Other comes last, past the screen's edge on a phone: without this the
+  // category a new name goes to couldn't be seen.
+  it("scrolls the categories to where the name goes, not to one tapped", async () => {
+    await press(renderer.root, (p) => p.label === "Quick add");
+    await type("Pho");
+    const row = sheet().find((node) => node.props.accessibilityLabel === "Category" && node.instance?.scrollTo);
+    const scrollTo = jest.spyOn(row.instance, "scrollTo").mockImplementation(() => {});
+    const chips = sheet().findAll(
+      (node) => node.props.accessibilityRole === "radio" && typeof node.props.onLayout === "function"
+    );
+    const xOf = {};
+    act(() =>
+      chips.forEach((chip, index) => {
+        xOf[chip.props.accessibilityLabel] = 100 * index;
+        chip.props.onLayout({ nativeEvent: { layout: { x: 100 * index, y: 0, width: 90, height: 34 } } });
+      })
+    );
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: xOf.Other - 24, animated: false });
+    await type("rice");
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: xOf.Cupboard - 24, animated: true });
+    scrollTo.mockClear();
+    await press(sheet(), (p) => p.accessibilityLabel === "Fridge" && p.accessibilityRole === "radio");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it("takes the name and category to the whole form with More", async () => {
     await press(renderer.root, (p) => p.label === "Quick add");
     await type("Chicken");
