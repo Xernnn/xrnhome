@@ -23,6 +23,7 @@ import {
   TextButton,
 } from "../components/ui";
 import { Stepper } from "../components/QuantityControl";
+import DatesSheet from "../components/DatesSheet";
 import { haptics } from "../utils/haptics";
 import { takeOffList, untickChanges } from "../utils/inventoryLogic";
 import { loadCart, saveCart } from "../utils/storage";
@@ -39,6 +40,7 @@ import {
   isOnBuyList,
   isPreviouslyHad,
   isStillStocked,
+  needsExpiryDate,
   normalizeName,
   stockText,
   unitFor,
@@ -71,7 +73,8 @@ const inSections = (list) =>
   ).filter((section) => section.items.length > 0);
 
 export default function ShoppingScreen({ navigation }) {
-  const { items, addItem, updateItem, deleteItem, showNotice } = useInventory();
+  const { items, addItem, updateItem, deleteItem, showNotice, undo, clearUndo } =
+    useInventory();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -84,6 +87,8 @@ export default function ShoppingScreen({ navigation }) {
   const [inCart, setInCart] = useState({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [open, setOpen] = useState({ stocked: false, ranOut: false });
+  // What the trip just finished brought home without an expiry date it keeps.
+  const [toDate, setToDate] = useState(null);
   // When the cart was last changed, and the cart the tab opened with. Opening the
   // tab isn't touching the cart: saved then with the time it opened, a cart left
   // without Done never ran out while the tab was opened once a day.
@@ -274,6 +279,21 @@ export default function ShoppingScreen({ navigation }) {
   const remove = (item) => {
     haptics.warning();
     deleteItem(item.id);
+  };
+
+  // The trip is over. Anything bought whose date went with the old stock is
+  // asked for in one sheet, rather than one toast at a time.
+  const finishTrip = () => {
+    const needing = cart.filter(needsExpiryDate).map((item) => item.id);
+    haptics.light();
+    setInCart({});
+    if (needing.length > 0) {
+      setToDate(needing);
+      // The last tick's "needs a new expiry date" toast asks the same again.
+      if (undo?.type === "expiry" && needing.includes(undo.id)) {
+        clearUndo();
+      }
+    }
   };
 
   const shareList = () => {
@@ -472,7 +492,7 @@ export default function ShoppingScreen({ navigation }) {
           <>
             <View style={styles.cartHeader}>
               <Text style={styles.cartTitle}>In the cart</Text>
-              <TextButton label="Done" strong onPress={() => setInCart({})} />
+              <TextButton label="Done" strong onPress={finishTrip} />
             </View>
             {renderGroup(cart, renderCartRow)}
           </>
@@ -523,6 +543,7 @@ export default function ShoppingScreen({ navigation }) {
 
         <View style={styles.bottomSpacer} />
       </ScrollView>
+      <DatesSheet ids={toDate} onClose={() => setToDate(null)} />
     </SafeAreaView>
   );
 }

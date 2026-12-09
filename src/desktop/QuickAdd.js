@@ -1,14 +1,13 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 
 import { useInventory } from "../context/InventoryContext";
 import {
-  MAX_QUANTITY,
   QUANTITY_UNITS,
   countText,
   getRoomCategories,
   getRoomMeta,
-  normalizeName,
 } from "../utils/constants";
+import { quickAddCount, quickAddEntry, quickAddTarget } from "../utils/quickAdd";
 import { Icon } from "./parts";
 
 // Type a name and press Enter: the fastest way in, and the reason to have a
@@ -22,23 +21,7 @@ export default function QuickAdd({ room, nameRef, onMore }) {
   const [quantity, setQuantity] = useState("1");
   const [unit, setUnit] = useState(QUANTITY_UNITS[0]);
 
-  const typed = normalizeName(name);
-  const sameName = useMemo(
-    () =>
-      typed
-        ? items.filter((item) => item.room === room && normalizeName(item.name) === typed)
-        : [],
-    [items, room, typed]
-  );
-  const count = Math.min(MAX_QUANTITY, Math.max(0, Math.floor(Number(quantity)))) || 0;
-  // A name it already knows goes to where that item is, unless told otherwise.
-  // The same name can be in two categories, so the picked one comes first.
-  const picked = chosen || "Other";
-  const target = insisted
-    ? picked
-    : (sameName.find((item) => item.category === picked) || sameName[0])?.category ||
-      picked;
-  const match = sameName.find((item) => item.category === target) || null;
+  const { typed, target, match } = quickAddTarget(items, room, name, chosen, insisted);
 
   const submit = (event) => {
     event.preventDefault();
@@ -47,15 +30,14 @@ export default function QuickAdd({ room, nameRef, onMore }) {
       return;
     }
     addItem(
-      {
+      quickAddEntry({
         name: clean,
         room,
-        category: target,
-        quantity: quantity === "" ? 1 : count,
-        unit: match ? match.unit : unit,
-        openedPercent: null,
-        recurring: false,
-      },
+        target,
+        match,
+        quantity: quickAddCount(quantity),
+        unit,
+      }),
       { announce: true }
     );
     setName("");
