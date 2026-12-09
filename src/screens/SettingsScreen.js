@@ -8,6 +8,7 @@ import { useTheme } from "../context/ThemeContext";
 import { describeSync, useSync } from "../context/SyncContext";
 import { useReminders } from "../context/RemindersContext";
 import {
+  ChoiceSheet,
   GroupCard,
   GroupRow,
   PageTitle,
@@ -17,6 +18,8 @@ import {
   Logo,
 } from "../components/ui";
 import { haptics } from "../utils/haptics";
+import { pickTime } from "../utils/datePicker";
+import { REMINDER_DAYS_AHEAD, reminderTimeText } from "../utils/inventoryLogic";
 import { exportData, importData } from "../utils/backup";
 import { installedBuild, installedVersion, updatesSupported } from "../utils/updates";
 import { FIGURES, SPACING, TYPE, itemCount as plural } from "../utils/constants";
@@ -59,6 +62,7 @@ export default function SettingsScreen({ navigation }) {
   const reminders = useReminders();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [busy, setBusy] = useState(false);
+  const [daysSheet, setDaysSheet] = useState(false);
 
   const handleSelectTheme = (value) => {
     haptics.selection();
@@ -141,6 +145,16 @@ export default function SettingsScreen({ navigation }) {
     }
   };
 
+  const handleReminderTime = async () => {
+    const picked = await pickTime(reminders.time);
+    if (picked) {
+      haptics.selection();
+      reminders.setTime(picked);
+    }
+  };
+
+  const daysText = (days) => `${days} ${days === 1 ? "day" : "days"}`;
+
   const update = sync.update;
   const updateBusy = update.state === "checking" || update.state === "downloading";
   const build = installedBuild();
@@ -220,6 +234,28 @@ export default function SettingsScreen({ navigation }) {
               onValueChange={handleReminders}
             />
           ) : null}
+          {reminders.enabled ? (
+            <>
+              <GroupRow
+                icon="clock-outline"
+                title="Time"
+                trailing={
+                  <Text style={styles.count}>{reminderTimeText(reminders.time)}</Text>
+                }
+                onPress={handleReminderTime}
+                accessibilityLabel={`Reminder time, ${reminderTimeText(reminders.time)}`}
+              />
+              <GroupRow
+                icon="calendar-arrow-left"
+                title="Days ahead"
+                trailing={
+                  <Text style={styles.count}>{daysText(reminders.time.daysAhead)}</Text>
+                }
+                onPress={() => setDaysSheet(true)}
+                accessibilityLabel={`Days ahead, ${daysText(reminders.time.daysAhead)}`}
+              />
+            </>
+          ) : null}
           {reminders.enabled && reminders.exactBlocked ? (
             <GroupRow
               icon="alarm"
@@ -279,6 +315,22 @@ export default function SettingsScreen({ navigation }) {
         </GroupCard>
         <View style={styles.bottomSpacer} />
       </ScrollView>
+      {reminders.supported ? (
+        <ChoiceSheet
+          visible={daysSheet}
+          title="Days ahead"
+          options={REMINDER_DAYS_AHEAD.map((days) => ({
+            label: daysText(days),
+            icon:
+              days === reminders.time?.daysAhead ? "radiobox-marked" : "radiobox-blank",
+            onPress: () => {
+              haptics.selection();
+              reminders.setTime({ daysAhead: days });
+            },
+          }))}
+          onClose={() => setDaysSheet(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

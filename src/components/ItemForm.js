@@ -50,6 +50,7 @@ import {
   TYPE,
   categoryColor,
   categoryExists,
+  foldForSearch,
   formatExpiryDate,
   getCategoryMeta,
   getRestockRule,
@@ -57,7 +58,6 @@ import {
   getRoomMeta,
   isTrackingOpened,
   mixHex,
-  normalizeName,
   stockText,
 } from "../utils/constants";
 
@@ -202,12 +202,12 @@ export default function ItemForm({
 
   // Typing the name of something already tracked: offer that instead of a twin.
   const suggestions = useMemo(() => {
-    const query = normalizeName(name);
+    const query = foldForSearch(name);
     if (mode !== "add" || query.length < 2) {
       return [];
     }
     return items
-      .filter((item) => normalizeName(item.name).includes(query))
+      .filter((item) => foldForSearch(item.name).includes(query))
       .slice(0, MAX_SUGGESTIONS);
   }, [items, name, mode]);
 

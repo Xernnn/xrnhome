@@ -19,6 +19,8 @@ const RECOVERED_KEY = "xrnhome_items_recovered";
 const CATEGORIES_KEY = "xrnhome_categories";
 const CART_KEY = "xrnhome_cart";
 const REMINDERS_KEY = "xrnhome_reminders";
+// When they come: { hour, minute, daysAhead }. This phone's own, never synced.
+const REMINDER_TIME_KEY = "xrnhome_reminder_time";
 export const THEME_KEY = "xrnhome_theme_mode";
 
 // The app used to be called PantryPal. Whatever it saved under the old keys
@@ -242,3 +244,5 @@ export const saveCart = (cart) => writeJson(CART_KEY, cart);
 // true, false, or null while the person hasn't been asked.
 export const loadRemindersSetting = () => readJson(REMINDERS_KEY, null);
 export const saveRemindersSetting = (value) => writeJson(REMINDERS_KEY, value);
+export const loadReminderTime = () => readJson(REMINDER_TIME_KEY, null);
+export const saveReminderTime = (value) => writeJson(REMINDER_TIME_KEY, value);

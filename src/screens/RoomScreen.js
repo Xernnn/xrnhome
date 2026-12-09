@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useInventory } from "../context/InventoryContext";
 import { useTheme } from "../context/ThemeContext";
 import SearchBar from "../components/SearchBar";
+import QuickAddSheet from "../components/QuickAddSheet";
 import ItemCard from "../components/ItemCard";
 import { BLOB_HALF_GAP, BlobGridRow } from "../components/CategoryBlobGrid";
 import { blobRows, columnsFor } from "../utils/blobLayout";
@@ -27,12 +28,14 @@ import {
   TYPE,
   categoryColor,
   daysUntilExpiry,
+  foldForSearch,
   getExpiryStatus,
   getRoomCategories,
   getRoomMeta,
   isExpiringSoon,
   isInStock,
   itemCount,
+  matchesSearch,
 } from "../utils/constants";
 
 // Less than a page's margin, so the cards get the room.
@@ -66,13 +69,14 @@ export default function RoomScreen({ navigation, route }) {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [expiringOnly, setExpiringOnly] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   const allInRoom = useMemo(
     () => items.filter((item) => item.room === room.key),
     [items, room.key]
   );
   const inStock = useMemo(() => allInRoom.filter(isInStock), [allInRoom]);
-  const query = search.trim().toLowerCase();
+  const query = foldForSearch(search);
   const searching = query.length > 0;
 
   // Soonest first. Tapping the banner narrows the page to these, so nothing on
@@ -89,9 +93,7 @@ export default function RoomScreen({ navigation, route }) {
   // A search looks through everything, in every room, in stock or not.
   const groups = useMemo(() => {
     if (searching) {
-      const matches = items.filter((item) =>
-        item.name.toLowerCase().includes(query)
-      );
+      const matches = items.filter((item) => matchesSearch(item, query));
       return ROOMS.map((entry) => ({
         meta: { label: entry.label, icon: entry.icon, color: colors.textSecondary },
         items: matches.filter((item) => item.room === entry.key),
@@ -121,6 +123,11 @@ export default function RoomScreen({ navigation, route }) {
   const openAddItem = useCallback(
     () => navigation.navigate("AddItem", { room: room.key }),
     [navigation, room.key]
+  );
+  // The quick sheet's More: the whole form, with the name and category so far.
+  const openFullForm = useCallback(
+    (params) => navigation.navigate("AddItem", params),
+    [navigation]
   );
   const openDetail = useCallback(
     (id) => navigation.navigate("ItemDetail", { itemId: id }),
@@ -261,12 +268,20 @@ export default function RoomScreen({ navigation, route }) {
               onPress={toggleSearch}
             />
             {quickAdd ? null : (
-              <RoundIconButton
-                icon="plus"
-                label={`Add to ${room.label}`}
-                outlined
-                onPress={openAddItem}
-              />
+              <>
+                <RoundIconButton
+                  icon="playlist-plus"
+                  label="Quick add"
+                  outlined
+                  onPress={() => setQuickOpen(true)}
+                />
+                <RoundIconButton
+                  icon="plus"
+                  label={`Add to ${room.label}`}
+                  outlined
+                  onPress={openAddItem}
+                />
+              </>
             )}
           </>
         }
@@ -306,6 +321,14 @@ export default function RoomScreen({ navigation, route }) {
           }}
           scrollEventThrottle={64}
           onContentSizeChange={onContentSize}
+        />
+      )}
+      {quickAdd ? null : (
+        <QuickAddSheet
+          visible={quickOpen}
+          room={room.key}
+          onClose={() => setQuickOpen(false)}
+          onMore={openFullForm}
         />
       )}
     </SafeAreaView>

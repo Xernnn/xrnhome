@@ -13,7 +13,7 @@ import React, {
 import { AppState } from "react-native";
 
 import { useInventory } from "./InventoryContext";
-import { reminderPlan } from "../utils/inventoryLogic";
+import { cleanReminderTime, reminderPlan } from "../utils/inventoryLogic";
 import {
   allowExactReminders,
   askForReminders,
@@ -22,7 +22,12 @@ import {
   remindersSupported,
   scheduleReminders,
 } from "../utils/reminders";
-import { loadRemindersSetting, saveRemindersSetting } from "../utils/storage";
+import {
+  loadReminderTime,
+  loadRemindersSetting,
+  saveReminderTime,
+  saveRemindersSetting,
+} from "../utils/storage";
 
 const SETTLE_MS = 1500;
 
@@ -34,6 +39,8 @@ export function RemindersProvider({ children }) {
   const [loaded, setLoaded] = useState(false);
   const scheduled = useRef(null);
   const [exactBlocked, setExactBlocked] = useState(exactRemindersBlocked);
+  // The time they come and how many days ahead: { hour, minute, daysAhead }.
+  const [time, setTimeState] = useState(() => cleanReminderTime(null));
 
   // Alarms & reminders is a page in the phone's settings: what the owner chose
   // there shows when the app comes back to the front.
@@ -50,7 +57,8 @@ export function RemindersProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    loadRemindersSetting().then((saved) => {
+    Promise.all([loadRemindersSetting(), loadReminderTime()]).then(([saved, when]) => {
+      setTimeState(cleanReminderTime(when));
       setEnabledState(typeof saved === "boolean" ? saved : null);
       setLoaded(true);
     });
@@ -73,7 +81,7 @@ export function RemindersProvider({ children }) {
     if (!enabled) {
       return undefined;
     }
-    const plan = reminderPlan(items);
+    const plan = reminderPlan(items, new Date(), time);
     // An alarm stays as it was set, so a change here sets them all again.
     const signature = JSON.stringify([plan, exactBlocked]);
     if (signature === scheduled.current) {
@@ -84,7 +92,7 @@ export function RemindersProvider({ children }) {
       scheduleReminders(plan);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [items, enabled, exactBlocked]);
+  }, [items, enabled, exactBlocked, time]);
 
   // Returns whether they ended up on: the system can say no.
   const setEnabled = useCallback(async (value) => {
@@ -96,6 +104,15 @@ export function RemindersProvider({ children }) {
       clearReminders();
     }
     return next;
+  }, []);
+
+  // Part of a choice, { hour, minute } or { daysAhead }; the rest stays.
+  const setTime = useCallback((changes) => {
+    setTimeState((prev) => {
+      const next = cleanReminderTime({ ...prev, ...changes });
+      saveReminderTime(next);
+      return next;
+    });
   }, []);
 
   const allowExact = useCallback(async () => {
@@ -110,8 +127,10 @@ export function RemindersProvider({ children }) {
       setEnabled,
       exactBlocked,
       allowExact,
+      time,
+      setTime,
     }),
-    [enabled, setEnabled, exactBlocked, allowExact]
+    [enabled, setEnabled, exactBlocked, allowExact, time, setTime]
   );
 
   return (

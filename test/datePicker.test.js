@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 
-import { pickDate } from "../src/utils/datePicker";
+import { pickDate, pickTime } from "../src/utils/datePicker";
 
 jest.mock("@react-native-community/datetimepicker", () => ({
   DateTimePickerAndroid: { open: jest.fn() },
@@ -37,5 +37,32 @@ describe("picking a date on Android", () => {
       onChange({ type: "dismissed" })
     );
     expect(await pickDate(new Date())).toBeNull();
+  });
+});
+
+describe("picking a reminder time on Android", () => {
+  const os = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = "android";
+  });
+  afterEach(() => {
+    Platform.OS = os;
+    jest.clearAllMocks();
+  });
+
+  it("opens the 24-hour clock at the time set, and gives the hour and minute picked", async () => {
+    DateTimePickerAndroid.open.mockImplementation(({ onChange }) =>
+      onChange({ type: "set" }, new Date(2026, 10, 10, 18, 30))
+    );
+    expect(await pickTime({ hour: 9, minute: 0 })).toEqual({ hour: 18, minute: 30 });
+    const [{ value, mode, is24Hour }] = DateTimePickerAndroid.open.mock.calls[0];
+    expect([mode, is24Hour, value.getHours(), value.getMinutes()]).toEqual(["time", true, 9, 0]);
+  });
+
+  it("leaves the time as it was when the clock is dismissed", async () => {
+    DateTimePickerAndroid.open.mockImplementation(({ onChange }) =>
+      onChange({ type: "dismissed" })
+    );
+    expect(await pickTime({ hour: 9, minute: 0 })).toBeNull();
   });
 });
