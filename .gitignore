@@ -10,6 +10,8 @@ web-build/
 /android
 /ios
 .kotlin/
+# Gradle builds the local modules in place
+/modules/*/android/build/
 *.orig.*
 
 # Built apps
