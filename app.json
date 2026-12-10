@@ -26,6 +26,13 @@
       "package": "com.xern.xrnhome",
       "versionCode": 18,
       "allowBackup": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [{ "scheme": "xrnhome", "host": "item" }]
+        }
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
