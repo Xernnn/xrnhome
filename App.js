@@ -8,6 +8,7 @@ import {
   DefaultTheme,
   DarkTheme,
   getFocusedRouteNameFromRoute,
+  useNavigationContainerRef,
 } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createStackNavigator } from "@react-navigation/stack";
@@ -35,6 +36,7 @@ import OneTab from "./src/components/OneTab";
 import UndoToast from "./src/components/UndoToast";
 import WebDialogs, { installWebDialogs } from "./src/components/WebDialogs";
 import DesktopApp from "./src/desktop/DesktopApp";
+import { useItemLinks } from "./src/utils/itemLinks";
 import { formPage } from "./src/utils/webPages";
 import { settingsBadge } from "./src/utils/tabBadge";
 import {
@@ -43,6 +45,7 @@ import {
   PAGE_WIDTH,
   ROOMS,
   TYPE,
+  getRoomMeta,
   itemCount,
 } from "./src/utils/constants";
 
@@ -134,11 +137,36 @@ const TAB_ICONS = {
 export function RootNavigation() {
   const { colors, isDark } = useTheme();
   const { update, server, status } = useSync();
-  const { problem, items, clearProblem } = useInventory();
+  const { problem, items, clearProblem, getItemById } = useInventory();
   // A fixed tab bar height overrides React Navigation's own inset handling, so
   // the system navigation bar's height has to be added back by hand.
   const { bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const onDesktop = Platform.OS === "web" && width >= DESKTOP_WIDTH;
+  const navigation = useNavigationContainerRef();
+
+  // A link to an item opens its page over what's open in its room's tab, so Back
+  // leads there; one that isn't here opens the first room.
+  const openLink = (id) => {
+    if (!navigation.isReady()) {
+      return; // the damaged list's page is up instead
+    }
+    const item = id && getItemById(id);
+    if (item) {
+      navigation.navigate(getRoomMeta(item.room).label, {
+        screen: "ItemDetail",
+        params: { itemId: item.id },
+        initial: false,
+      });
+    } else {
+      navigation.navigate(ROOMS[0].label, { screen: `${ROOMS[0].label}Main`, pop: true });
+    }
+    if (Platform.OS === "web") {
+      // The same link works again, and a reload doesn't open it.
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    }
+  };
+  useItemLinks(onDesktop ? null : openLink);
 
   // A damaged list on a phone with no server to ask: say so, once. With a server,
   // Settings → Home server asks which copy to keep.
@@ -171,12 +199,12 @@ export function RootNavigation() {
     return <DataProblemScreen />;
   }
 
-  if (Platform.OS === "web" && width >= DESKTOP_WIDTH) {
+  if (onDesktop) {
     return <DesktopApp />;
   }
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer ref={navigation} theme={navTheme}>
       <StatusBar style={isDark ? "light" : "dark"} />
       <Tab.Navigator
         screenOptions={({ route }) => ({
