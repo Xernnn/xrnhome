@@ -125,7 +125,7 @@ layout work, but only the copy the home server serves syncs.
 
 The rules behind the app (counting, the shopping list, merging, recovery, the
 sync's safety checks, the laptop version's one-tab lock, the category grid's
-layout, the release checks, the font and the colour contrast) have tests:
+layout, links to an item, the release checks, the font and the colour contrast) have tests:
 
 ```bash
 npm test
@@ -266,6 +266,9 @@ same way the phone does. One tab of it runs at a time, since tabs share that lis
 second says "Open in another tab" and takes over when the first one closes.
 
 ![The laptop version, with the shopping list beside the cards](docs/screenshots/laptop-light.png)
+
+`#/item/<id>` in its address opens that item, as `xrnhome://item/<id>` does in the phone
+app; xrnhub's search opens items with them. An id that isn't there opens the first room.
 
 In a window at least 1000 pixels wide, the shopping list stays open beside your items
 as a basket, and clicking a card opens that item in its place. Typing the name of something

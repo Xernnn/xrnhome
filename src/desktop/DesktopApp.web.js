@@ -3,6 +3,7 @@ import "./desktop.css";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useInventory } from "../context/InventoryContext";
 import { describeSync, useSync } from "../context/SyncContext";
 import { useTheme } from "../context/ThemeContext";
 import AddItemScreen from "../screens/AddItemScreen";
@@ -15,7 +16,8 @@ import SettingsScreen from "../screens/SettingsScreen";
 import ShoppingScreen from "../screens/ShoppingScreen";
 import UndoToast from "../components/UndoToast";
 import { Logo } from "../components/ui";
-import { ROOMS } from "../utils/constants";
+import { DEFAULT_ROOM, ROOMS } from "../utils/constants";
+import { useItemLinks } from "../utils/itemLinks";
 import { Icon } from "./parts";
 import QuickAdd from "./QuickAdd";
 import { useHashRoute, useScreenStack } from "./useScreenStack";
@@ -67,7 +69,8 @@ function SyncLine({ onOpen }) {
 
 export default function DesktopApp() {
   const { colors, isDark } = useTheme();
-  const [route, go] = useHashRoute();
+  const { getItemById } = useInventory();
+  const [route, go, swap] = useHashRoute();
   const panel = useScreenStack();
   const nameRef = useRef(null);
 
@@ -84,7 +87,7 @@ export default function DesktopApp() {
     [go]
   );
 
-  const { guard, clear, show, navigation } = panel;
+  const { guard, clear, put, show, navigation } = panel;
   const leaveTo = useCallback(
     (path) =>
       guard(() => {
@@ -93,6 +96,21 @@ export default function DesktopApp() {
       }),
     [guard, clear, go]
   );
+  // A link to an item opens it beside its room; one that isn't here opens the first
+  // room. The address stops naming the item first, so a form that's kept stays on
+  // its own page and the same link works again.
+  useItemLinks((id) => {
+    swap(route.sub ? `${route.page}/${route.sub}` : route.page);
+    guard(() => {
+      const item = id && getItemById(id);
+      if (item) {
+        put(["ItemDetail", { itemId: item.id }]);
+      } else {
+        clear();
+      }
+      swap(item ? item.room : DEFAULT_ROOM);
+    });
+  });
   // What the room's page and the basket open replaces what's in the panel, with
   // the same question as Back if that's a form with changes. Anything that isn't a
   // panel screen is the basket itself, which is what closing the panel shows.

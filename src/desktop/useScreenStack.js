@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_ROOM, ROOMS } from "../utils/constants";
+import { isItemLink } from "../utils/itemLinks";
 
 const PAGES = [...ROOMS.map((room) => room.key), "settings"];
 
@@ -72,12 +73,13 @@ export function useScreenStack() {
     [guard]
   );
 
-  const show = useCallback(
-    (...entries) =>
-      guard(() => setStack(entries.map(([name, params]) => screen(name, params)))),
-    [guard]
+  // `put` and `clear` ask nothing: they're for inside a `guard`.
+  const put = useCallback(
+    (...entries) => setStack(entries.map(([name, params]) => screen(name, params))),
+    []
   );
-  const clear = useCallback(() => setStack([]), []);
+  const show = useCallback((...entries) => guard(() => put(...entries)), [guard, put]);
+  const clear = useCallback(() => put(), [put]);
 
   return {
     top: stack[stack.length - 1] || null,
@@ -85,6 +87,7 @@ export function useScreenStack() {
     navigation,
     guard,
     show,
+    put,
     clear,
   };
 }
@@ -100,16 +103,26 @@ const read = () => {
   return { page: PAGES.includes(page) ? page : DEFAULT_ROOM, sub };
 };
 
-// The page lives in the address, so Back, reload and bookmarks work.
+// The page lives in the address, so Back, reload and bookmarks work. A link to an
+// item (useItemLinks) leaves the page as it is until it's followed.
 export function useHashRoute() {
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const onChange = () => setRoute(read());
+    const onChange = () => {
+      if (!isItemLink(window.location.hash)) {
+        setRoute(read());
+      }
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
   const go = useCallback((path) => {
     window.location.hash = `/${path}`;
   }, []);
-  return [route, go];
+  // As `go`, in the same place in the browser's history.
+  const swap = useCallback((path) => {
+    window.history.replaceState(window.history.state, "", `#/${path}`);
+    setRoute(read());
+  }, []);
+  return [route, go, swap];
 }
