@@ -1300,6 +1300,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send(201, '{"ok":true}', "application/json")
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # Five, the default, is fewer than the files a page asks for together: the rest waited a second
+    # for their next try, or were cut off.
+    request_queue_size = 128
+
+
 def main():
     global args, session_key
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -1311,8 +1318,7 @@ def main():
     args.data = os.path.expanduser(args.data)
     args.users = os.path.expanduser(args.users)
     session_key = load_session_key()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    srv.daemon_threads = True
+    srv = Server((args.host, args.port), Handler)
     sys.stderr.write(f"xrnhome-sync on http://{args.host}:{args.port}, data in {args.data}\n")
     srv.serve_forever()
 
