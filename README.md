@@ -18,7 +18,11 @@ and update itself from it. Your data goes nowhere else.
 
 | An item | Editing it | When it goes on the list | Settings |
 | :--: | :--: | :--: | :--: |
-| ![An item's page: its expiry date, two bottles with the open one at 60%, its shopping-list rule, a note and its history](docs/screenshots/detail-light.png) | ![The top of the item form: photo, name, type and category, count and unit](docs/screenshots/edit-light.png) | ![The rest of the item form: the open one's %, the expiry date, and "when it's running low" set to 1 left or 20%](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, sync, your categories](docs/screenshots/settings-light.png) |
+| ![An item's page: its expiry date, two bottles with the open one at 60%, its shopping-list rule, a note and its history](docs/screenshots/detail-light.png) | ![The top of the item form: photo, name, type and category, count and unit](docs/screenshots/edit-light.png) | ![The rest of the item form: the open one's %, the expiry date, and "when it's running low" set to 1 left or 20%](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, pictures or text only, sync, your categories](docs/screenshots/settings-light.png) |
+
+| Text only | Household, text only | An item, text only | Text only, dark |
+| :--: | :--: | :--: | :--: |
+| ![The Food tab with text only: names on white cards on each category's panel, twice as many to a screen, with the cart and the date beside the name](docs/screenshots/food-text-light.png) | ![The Household tab with text only, three on the shopping list](docs/screenshots/household-text-light.png) | ![An item's page with text only: its name, a dot in its category's colour, then the expiry date, the count, the shopping list and the history](docs/screenshots/detail-text-light.png) | ![The Food tab with text only in the dark theme](docs/screenshots/food-text-dark.png) |
 
 The screenshots are made-up items in the laptop version at phone size. On a
 phone, Settings also has Check for updates, Expiry reminders, and Export and
@@ -76,6 +80,12 @@ Import data.
 - **Light and dark** — soft greys rather than stark white or black, in the same
   look as the other xrn apps. Follows your system theme, or pick one in
   Settings.
+- **Text only** — Settings → Appearance turns the pictures off: no photos and no
+  category icons, only names, so a screen holds about twice as many items. Each
+  card keeps its category's panel, the cart and the date go beside the name, and
+  − and + stay under it; a window wide enough fits more cards to a row. The item's
+  page starts with its name, and the form has no photo to pick, though a photo the
+  item has is kept. Each device keeps its own choice, as with the theme.
 - **Your own home server** — connect the app to the small server in
   [`server/`](server) and it keeps a copy of every item and photo there, sent
   15 seconds after the last change, or straight away when you leave the app. A
@@ -125,7 +135,7 @@ layout work, but only the copy the home server serves syncs.
 
 The rules behind the app (counting, the shopping list, merging, recovery, the
 sync's safety checks, the laptop version's one-tab lock, the category grid's
-layout, links to an item, the release checks, the font and the colour contrast) have tests:
+layout, text only, links to an item, the release checks, the font and the colour contrast) have tests:
 
 ```bash
 npm test
