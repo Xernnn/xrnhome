@@ -34,9 +34,11 @@ import {
   RADIUS,
   SPACING,
   TYPE,
+  categoryColor,
   formatExpiryDate,
   getExpiryColor,
   getExpiryLabel,
+  getCategoryMeta,
   getExpiryStatus,
   getRestockRule,
   getRoomMeta,
@@ -63,9 +65,23 @@ const formatDate = (iso) => {
 };
 
 // The top of the page: the item's picture beside its name and where it lives.
+// Without pictures the name stands alone, and a dot in its category's colour
+// comes before where it lives.
 function Header({ item, where }) {
-  const { colors } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  if (!pictures) {
+    const color = categoryColor(getCategoryMeta(item.category), isDark);
+    return (
+      <View style={styles.textHeader}>
+        <Text style={styles.name}>{item.name}</Text>
+        <View style={styles.whereRow}>
+          <View style={[styles.whereDot, { backgroundColor: color }]} />
+          <Text style={styles.where}>{where}</Text>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.header}>
       <ItemThumb item={item} size={72} radius={RADIUS.tile} iconSize={34} />
@@ -333,6 +349,23 @@ const createStyles = (colors) =>
     headerText: {
       flex: 1,
       marginLeft: 16,
+    },
+    textHeader: {
+      paddingTop: 4,
+      paddingBottom: 2,
+      paddingHorizontal: 4,
+    },
+    whereRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 2,
+    },
+    whereDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      marginTop: 2,
+      marginRight: 7,
     },
     name: {
       ...TYPE.bigName,

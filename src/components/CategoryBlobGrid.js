@@ -24,7 +24,7 @@ const edge = (isJoined) => (isJoined ? 0 : BLOB_HALF_GAP);
 const radius = (isJoined) => (isJoined ? 0 : BLOB_RADIUS);
 
 function BlobRow({ row, columns, cellWidth, renderCard }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const cardWidth = cellWidth - CELL_PADDING * 2;
   const tint = isDark ? 0.22 : 0.16;
@@ -105,7 +105,11 @@ function BlobRow({ row, columns, cellWidth, renderCard }) {
             },
           ]}
         >
-          <MaterialCommunityIcons name={run.meta.icon} size={12} color={run.meta.color} />
+          {pictures ? (
+            <MaterialCommunityIcons name={run.meta.icon} size={12} color={run.meta.color} />
+          ) : (
+            <View style={[styles.labelDot, { backgroundColor: run.meta.color }]} />
+          )}
           <Text style={styles.labelText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {run.meta.label}
             {run.count > 1 ? <Text style={styles.labelCount}> · {run.count}</Text> : null}
@@ -166,6 +170,13 @@ const createStyles = (colors) =>
       height: LABEL_HEIGHT,
       flexDirection: "row",
       alignItems: "center",
+    },
+    // Without pictures the category's icon is its colour alone.
+    labelDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      marginLeft: 2,
     },
     labelText: {
       flexShrink: 1,

@@ -14,7 +14,7 @@ import { RADIUS, SPACING, TYPE, formatExpiryDate, hexToRgba } from "../utils/con
 
 export default function DatesSheet({ ids, onClose }) {
   const { items, updateItem } = useInventory();
-  const { colors } = useTheme();
+  const { colors, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   // As they are now, so a date set here shows at once; one deleted meanwhile goes.
@@ -55,10 +55,12 @@ export default function DatesSheet({ ids, onClose }) {
             <GroupCard>
               {list.map((item, index) => (
                 <Fragment key={item.id}>
-                  {index > 0 ? <Hairline inset={64} /> : null}
+                  {index > 0 ? <Hairline inset={pictures ? 64 : 14} /> : null}
                   <View style={styles.row}>
-                    <ItemThumb item={item} size={36} radius={10} iconSize={18} />
-                    <Text style={styles.name} numberOfLines={1}>
+                    {pictures ? (
+                      <ItemThumb item={item} size={36} radius={10} iconSize={18} />
+                    ) : null}
+                    <Text style={[styles.name, !pictures && styles.nameAlone]} numberOfLines={1}>
                       {item.name}
                     </Text>
                     {item.expiryDate ? (
@@ -129,6 +131,9 @@ const createStyles = (colors) =>
       marginLeft: 14,
       marginRight: 8,
       color: colors.textPrimary,
+    },
+    nameAlone: {
+      marginLeft: 0,
     },
     done: {
       marginTop: 12,

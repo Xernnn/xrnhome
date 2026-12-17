@@ -31,10 +31,14 @@ const STEPPER_SLOP = { top: 13, bottom: 11, outer: 5, inner: 17 };
 // looks alike: the photo, or the category's icon on its tint; a green cart when
 // it's on the shopping list and the date when it's close; the name; and − how
 // much + under it. Between the buttons is what they change: the count, or for
-// something used a bit at a time, what's left of the open one. Memoized, with
-// stable callbacks from the screen, so a tap redraws this card and not the room.
+// something used a bit at a time, what's left of the open one. With pictures
+// off it's the name with the cart and the date beside it or under it, and the
+// same − how much +, stretched to the tallest card in its row so their names and
+// buttons line up.
+// Memoized, with stable callbacks from the screen, so a tap redraws this card
+// and not the room.
 function ItemCard({ item, width, onOpen, onStep, onBuy }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [failed, setFailed] = useState(null);
 
@@ -43,6 +47,7 @@ function ItemCard({ item, width, onOpen, onStep, onBuy }) {
   const out = item.quantity <= 0;
   const tracking = isTrackingOpened(item) && !out;
   const listed = isOnBuyList(item);
+  const expiring = isExpiringSoon(item);
   const showPhoto = !!item.imageUri && failed !== item.imageUri;
   const summary = [
     item.name,
@@ -53,52 +58,75 @@ function ItemCard({ item, width, onOpen, onStep, onBuy }) {
     .filter(Boolean)
     .join(", ");
 
+  const cart = (style) => (
+    <View style={[styles.cart, style]}>
+      <MaterialCommunityIcons name="cart" size={12} color={colors.onAccent} />
+    </View>
+  );
+
+  const top = pictures ? (
+    <>
+      <View
+        style={[
+          styles.art,
+          {
+            height: Math.round(width * 0.72),
+            backgroundColor: mixHex(color, colors.surface, isDark ? 0.2 : 0.14),
+          },
+        ]}
+      >
+        {showPhoto ? (
+          <Image
+            source={{ uri: item.imageUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() => setFailed(item.imageUri)}
+          />
+        ) : (
+          <MaterialCommunityIcons
+            name={meta.icon}
+            size={Math.round(Math.min(40, width * 0.3))}
+            color={color}
+          />
+        )}
+        {listed ? cart(styles.cartOnArt) : null}
+        {expiring ? (
+          <View style={styles.expiry}>
+            <ExpiryPill item={item} />
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.name} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+        {item.name}
+      </Text>
+    </>
+  ) : (
+    // The cart and the date follow the name on its line when they fit there,
+    // and go under it when they don't.
+    <View style={styles.textHead}>
+      <Text style={styles.textName} numberOfLines={3} maxFontSizeMultiplier={1.2}>
+        {item.name}
+      </Text>
+      {listed || expiring ? (
+        <View style={styles.flags}>
+          {listed ? cart(styles.cartInLine) : null}
+          {expiring ? <ExpiryPill item={item} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
-    <View style={[styles.card, { width }, out && styles.out]}>
+    <View style={[styles.card, { width }, !pictures && styles.textCard, out && styles.out]}>
       <TouchableOpacity
         activeOpacity={0.7}
         onPress={() => onOpen(item.id)}
         accessibilityRole="button"
         accessibilityLabel={summary}
         accessibilityHint="Opens the item"
+        style={pictures ? null : styles.textTop}
       >
-        <View
-          style={[
-            styles.art,
-            {
-              height: Math.round(width * 0.72),
-              backgroundColor: mixHex(color, colors.surface, isDark ? 0.2 : 0.14),
-            },
-          ]}
-        >
-          {showPhoto ? (
-            <Image
-              source={{ uri: item.imageUri }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              onError={() => setFailed(item.imageUri)}
-            />
-          ) : (
-            <MaterialCommunityIcons
-              name={meta.icon}
-              size={Math.round(Math.min(40, width * 0.3))}
-              color={color}
-            />
-          )}
-          {listed ? (
-            <View style={styles.cart}>
-              <MaterialCommunityIcons name="cart" size={12} color={colors.onAccent} />
-            </View>
-          ) : null}
-          {isExpiringSoon(item) ? (
-            <View style={styles.expiry}>
-              <ExpiryPill item={item} />
-            </View>
-          ) : null}
-        </View>
-        <Text style={styles.name} numberOfLines={2} maxFontSizeMultiplier={1.2}>
-          {item.name}
-        </Text>
+        {top}
       </TouchableOpacity>
 
       <Stepper
@@ -147,16 +175,54 @@ const createStyles = (colors) =>
       justifyContent: "center",
       overflow: "hidden",
     },
+    // Without pictures the card fills its cell, which is as tall as the tallest
+    // card in the row: the name stays at the top and − + at the bottom.
+    textCard: {
+      flex: 1,
+      justifyContent: "space-between",
+    },
+    textTop: {
+      flexGrow: 1,
+      paddingTop: 11,
+      paddingHorizontal: 11,
+      paddingBottom: 8,
+    },
+    textName: {
+      flexShrink: 1,
+      fontSize: 14,
+      lineHeight: 18,
+      fontWeight: "700",
+      color: colors.textPrimary,
+    },
+    textHead: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      columnGap: 6,
+      rowGap: 5,
+    },
+    flags: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
     cart: {
-      position: "absolute",
-      top: 6,
-      left: 6,
       width: 20,
       height: 20,
       borderRadius: 10,
       backgroundColor: colors.accent,
       alignItems: "center",
       justifyContent: "center",
+    },
+    cartOnArt: {
+      position: "absolute",
+      top: 6,
+      left: 6,
+    },
+    cartInLine: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
     },
     // The pill's tint is see-through, so it gets a solid backing over photos.
     expiry: {

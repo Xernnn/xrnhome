@@ -57,13 +57,13 @@ export default function RoomScreen({ navigation, route }) {
   // The laptop's page has its own box for adding, above this one.
   const quickAdd = !!(route.params && route.params.quickAdd);
   const { items, stepItem, buyItem } = useInventory();
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   // What the page was given, which on a laptop is less than the window.
   const [measured, setMeasured] = useState(0);
   const gridWidth = (measured || Math.min(width, PAGE_WIDTH)) - GRID_GUTTER * 2;
-  const columns = columnsFor(gridWidth);
+  const columns = columnsFor(gridWidth, pictures);
   const cellWidth = Math.floor(gridWidth / columns);
 
   const [search, setSearch] = useState("");

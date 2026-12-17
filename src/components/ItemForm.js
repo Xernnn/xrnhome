@@ -86,7 +86,7 @@ export default function ItemForm({
   onDelete,
   onOpenExisting,
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const { items, addCategory } = useInventory();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -373,31 +373,35 @@ export default function ItemForm({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.photoWrap}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setPhotoSheet(true)}
-              style={[
-                styles.photoTile,
-                { backgroundColor: mixHex(tint, colors.surface, isDark ? 0.16 : 0.1) },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={imageUri ? "Change the photo" : "Add a photo"}
-            >
-              {imageUri ? (
-                <Image source={{ uri: imageUri }} style={styles.photo} />
-              ) : (
-                <MaterialCommunityIcons name={selectedMeta.icon} size={44} color={tint} />
-              )}
-            </TouchableOpacity>
-            <View style={styles.photoBadge} pointerEvents="none">
-              <MaterialCommunityIcons
-                name={imageUri ? "pencil" : "camera-plus-outline"}
-                size={16}
-                color={colors.textPrimary}
-              />
+          {/* Without pictures there's no photo to show or pick; one the item
+              already has is kept as it is. */}
+          {pictures ? (
+            <View style={styles.photoWrap}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setPhotoSheet(true)}
+                style={[
+                  styles.photoTile,
+                  { backgroundColor: mixHex(tint, colors.surface, isDark ? 0.16 : 0.1) },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={imageUri ? "Change the photo" : "Add a photo"}
+              >
+                {imageUri ? (
+                  <Image source={{ uri: imageUri }} style={styles.photo} />
+                ) : (
+                  <MaterialCommunityIcons name={selectedMeta.icon} size={44} color={tint} />
+                )}
+              </TouchableOpacity>
+              <View style={styles.photoBadge} pointerEvents="none">
+                <MaterialCommunityIcons
+                  name={imageUri ? "pencil" : "camera-plus-outline"}
+                  size={16}
+                  color={colors.textPrimary}
+                />
+              </View>
             </View>
-          </View>
+          ) : null}
 
           <View style={[styles.card, nameFocused && styles.cardFocused]}>
             <TextInput
@@ -473,7 +477,11 @@ export default function ItemForm({
                       },
                     ]}
                   >
-                    <MaterialCommunityIcons name={cat.icon} size={16} color={color} />
+                    {pictures ? (
+                      <MaterialCommunityIcons name={cat.icon} size={16} color={color} />
+                    ) : (
+                      <View style={[styles.chipDot, { backgroundColor: color }]} />
+                    )}
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
                       {cat.label}
                     </Text>
@@ -807,6 +815,11 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       backgroundColor: colors.surface,
       gap: 6,
+    },
+    chipDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
     },
     chipNew: {
       borderStyle: "dashed",

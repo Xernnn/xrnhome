@@ -13,6 +13,12 @@ describe("the category grid", () => {
     expect(columnsFor(1100)).toBe(7);
   });
 
+  it("fits more cards without pictures in a wide window, and still three on a phone", () => {
+    expect(columnsFor(366, false)).toBe(3);
+    expect(columnsFor(1100, false)).toBe(8);
+    expect(columnsFor(1100, true)).toBe(7);
+  });
+
   it("runs groups on from one another, so no row is left half empty", () => {
     const rows = blobRows([group("Cereal", 2), group("Drinks", 4), group("Fridge", 1)], 3);
     expect(rows.map((row) => row.cells.map((cell) => cell.item.id))).toEqual([
