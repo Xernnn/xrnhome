@@ -56,4 +56,26 @@ function checkSigner(cert, signer) {
   }
 }
 
-module.exports = { RELEASE_BRANCH, treeRefusals, signingRefusals, signingProperties, pinnedSigner, checkSigner };
+// The release build's Gradle command, run in android/. It leaves no daemons behind: after a
+// release, Gradle's and Kotlin's held gigabytes for hours, waiting for a next build that starts
+// from nothing anyway. So Kotlin compiles inside Gradle's own JVM, which then needs room for it:
+// Expo's gradle.properties gives that JVM 2 GB of heap and 512 MB of metaspace, sized for a
+// separate Kotlin daemon, and 1.7.0's first build ran out of metaspace with four modules compiling
+// at once. Both are limits, not reservations: the JVM takes only what the build uses.
+const GRADLE_ARGS = [
+  "--no-daemon",
+  "-Pkotlin.compiler.execution.strategy=in-process",
+  "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g",
+  "assembleRelease",
+  "-PreactNativeArchitectures=arm64-v8a",
+];
+
+module.exports = {
+  RELEASE_BRANCH,
+  GRADLE_ARGS,
+  treeRefusals,
+  signingRefusals,
+  signingProperties,
+  pinnedSigner,
+  checkSigner,
+};

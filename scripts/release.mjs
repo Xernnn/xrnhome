@@ -93,18 +93,8 @@ try {
 } finally {
   writeFileSync(PACKAGE_JSON, packageJson);
 }
-// Without the daemons Gradle and Kotlin would leave running: after a release they held gigabytes
-// for hours, waiting for a next build that starts from nothing anyway.
-run(
-  "./gradlew",
-  [
-    "--no-daemon",
-    "-Pkotlin.compiler.execution.strategy=in-process",
-    "assembleRelease",
-    "-PreactNativeArchitectures=arm64-v8a",
-  ],
-  ANDROID
-);
+// Without the daemons Gradle and Kotlin would leave running (release-guard.js says why).
+run("./gradlew", guard.GRADLE_ARGS, ANDROID);
 
 const [built] = JSON.parse(readFileSync(join(APK_DIR, "output-metadata.json"), "utf8")).elements;
 if (built.versionCode !== versionCode) {
