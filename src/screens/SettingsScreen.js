@@ -30,6 +30,12 @@ const THEME_OPTIONS = [
   { value: "dark", label: "Dark", icon: "weather-night" },
 ];
 
+// Whether items show their photo (or their category's icon), or only their names.
+const LOOK_OPTIONS = [
+  { value: "pictures", label: "Pictures", icon: "image-outline" },
+  { value: "text", label: "Text only", icon: "format-text" },
+];
+
 const updateLine = (update) => {
   switch (update.state) {
     case "checking":
@@ -57,7 +63,7 @@ const updateLine = (update) => {
 
 export default function SettingsScreen({ navigation }) {
   const { items, categories, replaceAllItems } = useInventory();
-  const { colors, mode, setMode } = useTheme();
+  const { colors, mode, setMode, look, setLook } = useTheme();
   const sync = useSync();
   const reminders = useReminders();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -67,6 +73,11 @@ export default function SettingsScreen({ navigation }) {
   const handleSelectTheme = (value) => {
     haptics.selection();
     setMode(value);
+  };
+
+  const handleSelectLook = (value) => {
+    haptics.selection();
+    setLook(value);
   };
 
   const handleExport = async () => {
@@ -174,6 +185,12 @@ export default function SettingsScreen({ navigation }) {
           options={THEME_OPTIONS}
           value={mode}
           onChange={handleSelectTheme}
+        />
+        <Segmented
+          options={LOOK_OPTIONS}
+          value={look}
+          onChange={handleSelectLook}
+          style={styles.secondSegmented}
         />
 
         <SectionLabel>Home server</SectionLabel>
@@ -347,6 +364,9 @@ const createStyles = (colors) =>
     scrollContent: {
       paddingHorizontal: SPACING.screen,
       paddingTop: 8,
+    },
+    secondSegmented: {
+      marginTop: 10,
     },
     about: {
       flexDirection: "row",

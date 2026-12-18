@@ -1,7 +1,11 @@
 // A phone gets three cards a row; a wider window fits more of the same size.
+// A card without a picture needs room for its name and − + only, so a wide
+// window fits more of those.
 export const MIN_CELL_WIDTH = 150;
+export const MIN_TEXT_CELL_WIDTH = 124;
 
-export const columnsFor = (width) => Math.max(3, Math.floor(width / MIN_CELL_WIDTH));
+export const columnsFor = (width, pictures = true) =>
+  Math.max(3, Math.floor(width / (pictures ? MIN_CELL_WIDTH : MIN_TEXT_CELL_WIDTH)));
 
 /**
  * Lays every item out in one grid, group after group, so a row can hold the end

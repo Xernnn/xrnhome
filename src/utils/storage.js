@@ -22,6 +22,9 @@ const REMINDERS_KEY = "xrnhome_reminders";
 // When they come: { hour, minute, daysAhead }. This phone's own, never synced.
 const REMINDER_TIME_KEY = "xrnhome_reminder_time";
 export const THEME_KEY = "xrnhome_theme_mode";
+// Whether items show their pictures, or only their names: "pictures" or "text".
+// This device's own, never synced, as the theme is.
+export const LOOK_KEY = "xrnhome_look";
 
 // The app used to be called PantryPal. Whatever it saved under the old keys
 // moves to the new ones the first time the renamed app starts.
