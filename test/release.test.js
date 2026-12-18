@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { checkSigner, pinnedSigner, treeRefusals } = require("../scripts/release-guard");
+const { GRADLE_ARGS, checkSigner, pinnedSigner, treeRefusals } = require("../scripts/release-guard");
 
 const SIGNER = "ab".repeat(32);
 
@@ -56,4 +56,21 @@ test("the release script checks the tree before it reaches the server", () => {
   expect(at("guard.treeRefusals(ROOT)")).toBeLessThan(at("readConfig();"));
   expect(at("guard.pinnedSigner(")).toBeLessThan(at('run("npx", ["expo", "prebuild"'));
   expect(script).toMatch(/guard\.checkSigner\(cert, pinned\)/);
+});
+
+test("the release build gives Gradle room for the Kotlin compiler it runs inside", () => {
+  // 1.7.0's build stopped with "OutOfMemoryError: Metaspace": Kotlin compiled inside Gradle's
+  // own JVM, which Expo's gradle.properties caps at 2 GB of heap and 512 MB of metaspace.
+  expect(GRADLE_ARGS).toContain("--no-daemon");
+  expect(GRADLE_ARGS).toContain("-Pkotlin.compiler.execution.strategy=in-process");
+  const jvmargs = GRADLE_ARGS.find((arg) => arg.startsWith("-Dorg.gradle.jvmargs="));
+  expect(jvmargs).toBeDefined();
+  const mib = (flag) => {
+    const m = new RegExp(`${flag}(\\d+)([gm])\\b`, "i").exec(jvmargs);
+    return m ? Number(m[1]) * (m[2].toLowerCase() === "g" ? 1024 : 1) : 0;
+  };
+  expect(mib("-XX:MaxMetaspaceSize=")).toBeGreaterThanOrEqual(1024);
+  expect(mib("-Xmx")).toBeGreaterThanOrEqual(4096);
+  const script = fs.readFileSync(path.join(__dirname, "..", "scripts", "release.mjs"), "utf8");
+  expect(script).toMatch(/run\("\.\/gradlew", guard\.GRADLE_ARGS, ANDROID\)/);
 });
