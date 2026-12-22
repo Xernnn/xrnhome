@@ -380,11 +380,13 @@ React Native 0.88, [Expo](https://expo.dev/) (SDK 58),
 [React Navigation](https://reactnavigation.org/) 7,
 [AsyncStorage](https://react-native-async-storage.github.io/async-storage/) for
 local persistence, and react-native-web for the laptop version. The server is
-Python's standard library plus `bcrypt`. All text, numbers included, is set in
+Python's standard library plus `bcrypt`. Text is set in
 [MiSans](https://hyperos.mi.com/font) by Xiaomi, free for commercial use and
 embedded under its terms, which ask for the credit kept in Settings → About.
 The files are the official MiSans Latin ones, unchanged; its Bold and Heavy
-aren't bundled, because they draw "@" as "&".
+aren't bundled, because they draw "@" as "&". On Android 10 and later the phone
+app's numbers are a font of their own, `xrn_hand.ttf`, drawn for the xrn apps
+(`modules/xrn-hand-numbers`).
 
 ## License
 

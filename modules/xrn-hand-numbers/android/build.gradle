@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.xern.xrnhome'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.xrnhandnumbers"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // For ReactFontManager, which every Text asks for its font.
+  implementation 'com.facebook.react:react-android'
+}

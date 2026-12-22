@@ -257,6 +257,7 @@ export default function RoomScreen({ navigation, route }) {
     >
       <PageTitle
         title={room.label}
+        icon={room.iconFilled}
         subtitle={itemCount(inStock.length)}
         actions={
           <>
