@@ -213,15 +213,14 @@ export function RootNavigation() {
           // xrnrule's bar: on the card grey, a pill behind the picked tab's icon.
           tabBarActiveTintColor: colors.textPrimary,
           tabBarInactiveTintColor: colors.textSecondary,
-          // Four labels fill the bar. Large system text is for the content,
-          // where it fits; here it only cuts the words off.
-          tabBarAllowFontScaling: false,
+          // No words: a tab's name is only read out.
+          tabBarShowLabel: false,
+          tabBarAccessibilityLabel: route.name,
           tabBarHideOnKeyboard: true,
-          tabBarLabelPosition: "below-icon", // wide windows would move them aside
           tabBarStyle: {
             backgroundColor: colors.tabBar,
             borderTopColor: colors.border,
-            height: 68 + bottom,
+            height: 60 + bottom,
             // Each tab adds 5 of its own all round.
             paddingBottom: 5 + bottom,
             paddingTop: 3,
@@ -229,14 +228,9 @@ export function RootNavigation() {
               ? "none"
               : "flex",
           },
-          // The pill gets the height the label leaves; no width, so it and the
-          // update dot are placed from the middle of the tab.
+          // The pill has the bar's height; no width, so it and the update dot
+          // are placed from the middle of the tab.
           tabBarIconStyle: { flex: 1, width: 0 },
-          tabBarLabelStyle: {
-            ...TYPE.tab,
-            fontFamily: FONT_FAMILY,
-            marginTop: 4,
-          },
           tabBarIcon: ({ color, focused }) => (
             <View
               style={[
@@ -246,7 +240,7 @@ export function RootNavigation() {
             >
               <MaterialCommunityIcons
                 name={TAB_ICONS[route.name][focused ? 1 : 0]}
-                size={22}
+                size={24}
                 color={color}
               />
             </View>

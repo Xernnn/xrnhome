@@ -116,7 +116,8 @@ const render = async (element, look) => {
 
 // Each match once, not again for every layer it's drawn with.
 const once = { deep: false };
-const photos = (renderer) => renderer.root.findAll((node) => node.type === Image, once);
+// The items' photos: the page's own tile is a picture too, but the app's, without an address.
+const photos = (renderer) => renderer.root.findAll((node) => node.type === Image && !!node.props.source?.uri, once);
 // The categories' own icons: Spices & Sauces is a shaker, Cupboard a cupboard.
 const categoryIcons = (renderer) =>
   renderer.root.findAll(

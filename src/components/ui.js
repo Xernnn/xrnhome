@@ -202,13 +202,14 @@ export function SectionLabel({ children, top = 20 }) {
   return <Text style={[styles.sectionLabel, { marginTop: top }]}>{children}</Text>;
 }
 
-// The big page title ("Food", "Settings") with actions on the right.
-export function PageTitle({ title, subtitle, actions }) {
+// The top of a tab's page: its tile where its name would be ("Food", "Settings";
+// the name is only read out), then what's in it, with actions on the right.
+export function PageTitle({ title, icon, subtitle, actions }) {
   const { styles } = useStyles();
   return (
     <View style={styles.pageTitleRow}>
+      <TabTile icon={icon} name={title} />
       <View style={styles.flex}>
-        <Text style={styles.pageTitle}>{title}</Text>
         {subtitle ? <Text style={styles.pageSubtitle}>{subtitle}</Text> : null}
       </View>
       {actions ? <View style={styles.pageActions}>{actions}</View> : null}
@@ -228,6 +229,23 @@ export function Logo({ size = 30 }) {
       accessibilityRole="image"
       accessibilityLabel="xrnhome"
     />
+  );
+}
+
+// A tab's tile: the app's, with the tab's own picture on it in place of the jar.
+const BLANK = require("../../assets/tile-blank.png");
+
+export function TabTile({ icon, name, size = 34 }) {
+  return (
+    <View
+      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={name}
+    >
+      <Image source={BLANK} style={{ position: "absolute", width: size, height: size }} />
+      <MaterialCommunityIcons name={icon} size={size * 0.64} color="#FFFFFF" />
+    </View>
   );
 }
 
@@ -736,14 +754,10 @@ const createStyles = (colors) =>
       paddingTop: 6,
       paddingBottom: 4,
     },
-    pageTitle: {
-      ...TYPE.pageTitle,
-      color: colors.textPrimary,
-    },
     pageSubtitle: {
-      ...TYPE.caption,
+      ...TYPE.body,
       color: colors.textSecondary,
-      marginTop: 1,
+      marginLeft: 12,
     },
     pageActions: {
       flexDirection: "row",

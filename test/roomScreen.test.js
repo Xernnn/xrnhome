@@ -40,3 +40,16 @@ it("has its own + on the phone", async () => {
 it("leaves adding to the laptop's box", async () => {
   expect(addButtons(await render({ room: "food", quickAdd: true }))).toHaveLength(0);
 });
+
+it("has its own tile at the top, not its name in words", async () => {
+  const pages = { food: ["Food", "food-apple"], household: ["Household", "home"] };
+  for (const [room, [name, icon]] of Object.entries(pages)) {
+    const { root } = await render({ room });
+    const header = root.findAll(
+      (node) => node.props.accessibilityRole === "header" && node.props.accessibilityLabel === name && typeof node.type === "string"
+    );
+    expect(header).toHaveLength(1);
+    expect(header[0].findAll((node) => node.props.name === icon).length).toBeGreaterThan(0);
+    expect(root.findAll((node) => node.props.children === name)).toHaveLength(0);
+  }
+});

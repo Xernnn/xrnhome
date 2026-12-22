@@ -75,3 +75,18 @@ test("nothing asks for the font the app used before", () => {
   const mentions = [...files, css].filter((file) => /Geist/.test(fs.readFileSync(file, "utf8")));
   expect(mentions.map((file) => path.relative(root, file))).toEqual([]);
 });
+
+test("the numbers' own font stands in front of the very files Android has MiSans in", () => {
+  const module = path.join(root, "modules/xrn-hand-numbers");
+  const kotlin = fs.readFileSync(path.join(module, "android/src/main/java/expo/modules/xrnhandnumbers/XrnHandNumbersPackage.kt"), "utf8");
+  const chained = [...kotlin.matchAll(/Triple\("(\w+)", (\d+), \d+\)/g)].map(([, name, weight]) => [name, Number(weight)]);
+  // As expo-font names the files it puts into the app.
+  const { toValidAndroidResourceName } = require(path.join(root, "node_modules/expo-font/plugin/build/utils.js"));
+  const plugins = require(path.join(root, "app.json")).expo.plugins;
+  const [family] = plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-font")[1].android.fonts;
+  const files = family.fontDefinitions.map((d) => [toValidAndroidResourceName(d.path), d.weight]);
+  const prefix = kotlin.match(/getIdentifier\("(\w+)\$name", "font"/)[1];
+  expect(chained.map(([name, weight]) => [prefix + name, weight])).toEqual(files);
+  expect(kotlin).toContain(`addCustomFont("${family.fontFamily}"`);
+  expect(fs.existsSync(path.join(module, "android/src/main/res/font/xrn_hand.ttf"))).toBe(true);
+});

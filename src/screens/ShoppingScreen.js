@@ -426,6 +426,7 @@ export default function ShoppingScreen({ navigation }) {
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <PageTitle
         title="Shopping"
+        icon="cart"
         subtitle={`${toBuy.length} to buy${cartCount > 0 ? ` · ${cartCount} in the cart` : ""}`}
         actions={
           toBuy.length > 0 ? (

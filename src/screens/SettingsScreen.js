@@ -173,7 +173,7 @@ export default function SettingsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <PageTitle title="Settings" />
+      <PageTitle title="Settings" icon="cog" />
 
       <ScrollView
         style={styles.scroll}
