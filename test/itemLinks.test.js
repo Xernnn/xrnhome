@@ -56,6 +56,7 @@ jest.mock("../src/screens/ShoppingScreen", () => mockPage("shopping"));
 jest.mock("../src/screens/SettingsScreen", () => mockPage("settings"));
 jest.mock("../src/screens/ItemDetailScreen", () => mockPage("item"));
 jest.mock("../src/screens/EditItemScreen", () => mockPage("edit"));
+jest.mock("../src/screens/AddItemScreen", () => mockPage("add"));
 jest.mock("../src/components/UndoToast", () => () => null);
 
 const mockItems = [
@@ -190,6 +191,35 @@ describe("on the phone", () => {
   it.each(["xrnhome://shopping/clear", "xrnhome://shopping?clear=1", "xrnhome://shoppings"])("does nothing for %s", async (link) => {
     await start(<RootNavigation />, link);
     expect(front().page).toBe("room food");
+  });
+
+  it("opens a new item from the app icon's menu, over nothing", async () => {
+    await start(<RootNavigation />, `xrnhome://add?at=${Date.now()}`);
+    expect(front().page).toBe("add");
+    await goBack();
+    expect(front().page).toBe("room food");
+    await act(async () => opened(`xrnhome://item/${OIL}`));
+    await act(async () => opened(`xrnhome://add?at=${Date.now()}`));
+    expect(front().page).toBe("add");
+    await goBack();
+    expect(front().page).toBe("room food");
+  });
+
+  it("leaves a form that's being filled in where it is", async () => {
+    await start(<RootNavigation />, `xrnhome://item/${OIL}`);
+    await act(async () => front().navigation.navigate("EditItem", { itemId: OIL }));
+    mockLeaving = jest.fn();
+    await act(async () => opened(`xrnhome://add?at=${Date.now()}`));
+    expect(front().page).toBe(`edit ${OIL}`);
+    expect(mockLeaving).not.toHaveBeenCalled();
+  });
+
+  // Android hands an app it had stopped the link it was first opened with.
+  it.each(["add", "shopping"])("doesn't open %s again when the app is started days later", async (place) => {
+    await start(<RootNavigation />, `xrnhome://${place}?at=${Date.now() - 2 * 24 * 3600 * 1000}`);
+    expect(front().page).toBe("room food");
+    await act(async () => opened(`xrnhome://${place}?at=${Date.now()}`));
+    expect(front().page).toBe(place);
   });
 
   it("leaves other links alone", async () => {

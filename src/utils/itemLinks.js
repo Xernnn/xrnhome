@@ -1,7 +1,8 @@
 // Links that open one item, which xrnhub's search makes: xrnhome://item/<id> on the
 // phone, #/item/<id> in the laptop version. A link only shows the item's page.
 // On the phone xrnhome://shopping shows the shopping list: a sticker by the door
-// opens it, through xrntool.
+// opens it, through xrntool, and so does holding the app's icon, which also has
+// xrnhome://add for a new item (modules/xrn-launcher). None of them changes anything.
 import { useEffect, useRef } from "react";
 import { Linking, Platform } from "react-native";
 
@@ -9,9 +10,19 @@ const PHONE = "xrnhome://item/";
 const PAGE = "#/item/";
 const ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-const SHOPPING = /^xrnhome:\/\/shopping\/?$/;
+const PLACE = /^xrnhome:\/\/(shopping|add)\/?(?:\?at=(\d{1,15}))?$/;
 
-export const isShoppingLink = (address) => typeof address === "string" && SHOPPING.test(address);
+// { place: "shopping" | "add", at } for a link to one of those, or null. `at` is
+// when it was opened, for a link that says (the app icon's menu); null otherwise.
+export const linkedPlace = (address) => {
+  const found = typeof address === "string" ? PLACE.exec(address) : null;
+  return found && { place: found[1], at: found[2] ? Number(found[2]) : null };
+};
+
+// Android starts an app it had stopped with the link it was first opened with. One
+// that says when it was opened is only followed within this long of that.
+const FRESH_MS = 60 * 1000;
+const isFresh = ({ at }) => at === null || Math.abs(Date.now() - at) < FRESH_MS;
 
 export const isItemLink = (address) =>
   typeof address === "string" && (address.startsWith(PHONE) || address.startsWith(PAGE));
@@ -31,18 +42,21 @@ export const linkedItemId = (link) => {
 
 // Calls `follow` with a link's id (null for one that can't be an item's): the link
 // the app was started with, then each one opened while it runs. With no `follow`
-// the links are someone else's. `shop` is called for a link to the shopping list.
-export function useItemLinks(follow, shop) {
+// the links are someone else's. `goTo` is called with the place a link names.
+export function useItemLinks(follow, goTo) {
   const latest = useRef(null);
-  latest.current = { follow, shop };
+  latest.current = { follow, goTo };
   useEffect(() => {
     let open = true;
     const take = (link) => {
       if (!open) {
         return;
       }
-      if (isShoppingLink(link)) {
-        latest.current.shop?.();
+      const to = linkedPlace(link);
+      if (to) {
+        if (isFresh(to)) {
+          latest.current.goTo?.(to.place);
+        }
       } else if (isItemLink(link)) {
         latest.current.follow?.(linkedItemId(link));
       }

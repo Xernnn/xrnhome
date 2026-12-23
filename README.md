@@ -297,6 +297,7 @@ second says "Open in another tab" and takes over when the first one closes.
 `#/item/<id>` in its address opens that item, as `xrnhome://item/<id>` does in the phone
 app; xrnhub's search opens items with them. An id that isn't there opens the first room.
 On the phone, `xrnhome://shopping` opens the shopping list; xrntool's sticker by the door does that.
+Holding the app's icon offers **Shopping** and **New item** (`xrnhome://add`).
 
 In a window at least 1000 pixels wide, the shopping list stays open beside your items
 as a basket, and clicking a card opens that item in its place. Typing the name of something
@@ -383,10 +384,13 @@ assets/                 the tile (icon.svg, icon-16.svg for the smallest sizes),
                         MiSans for Android
 public/                 MiSans and the favicon for the laptop version
 plugins/                withXrnSigning.js, which signs release builds with
-                        your release key
+                        your release key, and withShortcuts.js, which names the
+                        icon's menu in the manifest
 modules/xrn-exact-alarms/
                         the app's own native module: whether Android lets it
                         set exact alarms
+modules/xrn-launcher/   what holding the app's icon offers, and the activity its
+                        links come in through
 server/                 the home server and its tests
 scripts/release.mjs     builds the APK or the laptop version and publishes it to
                         the home server; release-guard.js holds its checks

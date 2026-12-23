@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The app icon's own (app.json, adaptiveIcon.backgroundColor). -->
+  <color name="xrn_shortcut_ground">#6C6104</color>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What holding the app's icon offers. plugins/withShortcuts.js names it in the manifest. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:enabled="true"
+    android:icon="@drawable/xrn_shortcut_shopping"
+    android:shortcutId="shopping"
+    android:shortcutShortLabel="@string/xrn_shortcut_shopping">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="xrnhome://shopping"
+      android:targetClass="expo.modules.xrnlauncher.LinkActivity"
+      android:targetPackage="com.xern.xrnhome" />
+  </shortcut>
+  <shortcut
+    android:enabled="true"
+    android:icon="@drawable/xrn_shortcut_add"
+    android:shortcutId="add"
+    android:shortcutShortLabel="@string/xrn_shortcut_add">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="xrnhome://add"
+      android:targetClass="expo.modules.xrnlauncher.LinkActivity"
+      android:targetPackage="com.xern.xrnhome" />
+  </shortcut>
+</shortcuts>
