@@ -64,14 +64,16 @@ Import data.
   asks for the new one, and **Done** on the shopping list lists everything just
   bought that needs one, each with its date button.
 - **Shopping list** — type anything you need into the box on the Shopping tab,
-  or flag items you always re-buy so they land under "To buy" when they run
-  low, whichever tab they belong to. You choose what "low" means for each item:
-  down to so many left, the open one down to some %, or either one. Stock that
-  has expired counts as needing replacing too. The list is grouped by category
-  and can be shared as text. In the shop, tick things off as you go: each tick
-  counts as many as you bought last time, and ticked items stay in "In the cart",
-  where you can set how many you bought or untick a mistake. The cart survives the app being
-  closed, until you press Done or a day after you last touched it.
+  where your own items with those letters come up to tap (accents or not), or
+  flag items you always re-buy so they land under "To buy" when they run low,
+  whichever tab they belong to. You choose what "low" means for each item: down
+  to so many left, the open one down to some %, or either one. Stock that has
+  expired counts as needing replacing too. The list is grouped by category and
+  can be shared as text. In the shop, tick things off as you go: each tick
+  counts as many as you bought last time, and ticked items stay in "In the
+  cart", where you can set how many you bought or untick a mistake. The cart
+  survives the app being closed, until you press Done or a day after you last
+  touched it.
 - **Nothing gets lost** — things you finish that aren't on the list wait under
   "Ran out", one tap from going back on it. Deleting, finishing a unit and taking
   something off the list all show an undo button for a few seconds, and a form
