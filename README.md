@@ -69,7 +69,7 @@ Import data.
   whichever tab they belong to. You choose what "low" means for each item: down
   to so many left, the open one down to some %, or either one. Stock that has
   expired counts as needing replacing too. The list is grouped by category and
-  can be shared as text. In the shop, tick things off as you go: each tick
+  can be shared as text, with how many of each ("Milk, 2 bottles"). In the shop, tick things off as you go: each tick
   counts as many as you bought last time, and ticked items stay in "In the
   cart", where you can set how many you bought or untick a mistake. The cart
   survives the app being closed, until you press Done or a day after you last

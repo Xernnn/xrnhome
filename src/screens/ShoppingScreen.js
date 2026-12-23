@@ -25,7 +25,7 @@ import {
 import { Stepper } from "../components/QuantityControl";
 import DatesSheet from "../components/DatesSheet";
 import { haptics } from "../utils/haptics";
-import { lastBought, takeOffList, untickChanges } from "../utils/inventoryLogic";
+import { lastBought, listLine, takeOffList, untickChanges } from "../utils/inventoryLogic";
 import { listOffers } from "../utils/quickAdd";
 import { loadCart, saveCart } from "../utils/storage";
 import {
@@ -318,7 +318,7 @@ export default function ShoppingScreen({ navigation }) {
       .map(
         (section) =>
           `${section.label}\n${section.items
-            .map((item) => `- ${item.name}`)
+            .map((item) => `- ${listLine(item)}`)
             .join("\n")}`
       )
       .join("\n\n");
