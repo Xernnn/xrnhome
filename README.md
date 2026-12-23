@@ -292,6 +292,7 @@ second says "Open in another tab" and takes over when the first one closes.
 
 `#/item/<id>` in its address opens that item, as `xrnhome://item/<id>` does in the phone
 app; xrnhub's search opens items with them. An id that isn't there opens the first room.
+On the phone, `xrnhome://shopping` opens the shopping list; xrntool's sticker by the door does that.
 
 In a window at least 1000 pixels wide, the shopping list stays open beside your items
 as a basket, and clicking a card opens that item in its place. Typing the name of something

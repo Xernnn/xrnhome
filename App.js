@@ -195,7 +195,13 @@ export function RootNavigation() {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
   };
-  useItemLinks(onDesktop ? null : openLink);
+  // The shopping list in front. A form with changes asks first, as Back does.
+  const openShopping = () => {
+    if (navigation.isReady()) {
+      navigation.dispatch(StackActions.popTo("Tabs", { screen: "Shopping" }));
+    }
+  };
+  useItemLinks(onDesktop ? null : openLink, onDesktop ? null : openShopping);
 
   // A damaged list on a phone with no server to ask: say so, once. With a server,
   // Settings → Home server asks which copy to keep.
