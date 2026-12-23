@@ -41,6 +41,12 @@ export const quickAddEntry = ({ name, room, target, match, quantity, unit, expir
 
 const MAX_OFFERED = 12;
 
+// Whether what's typed (folded) is in the name, and the names that have it
+// earliest first.
+const nameHas = (item, query) => foldForSearch(item.name).includes(query);
+const byWhere = (query) => (a, b) =>
+  foldForSearch(a.name).indexOf(query) - foldForSearch(b.name).indexOf(query);
+
 // What the sheet offers under its box: with nothing typed what ran out here, the
 // latest first, since that's what a shop brings back; then whatever in the room
 // has what's typed in its name, unless it's all of the name.
@@ -54,10 +60,24 @@ export const quickAddOffers = (items, room, name) => {
       .slice(0, MAX_OFFERED);
   }
   return here
-    .filter((item) => {
-      const has = foldForSearch(item.name);
-      return has !== query && has.includes(query);
-    })
-    .sort((a, b) => foldForSearch(a.name).indexOf(query) - foldForSearch(b.name).indexOf(query))
+    .filter((item) => foldForSearch(item.name) !== query && nameHas(item, query))
+    .sort(byWhere(query))
     .slice(0, MAX_OFFERED);
+};
+
+// Few enough to leave the list in sight above the keyboard.
+const MAX_ON_LIST = 4;
+
+// What the shopping list's box offers while a name is typed: the items of every
+// room with it in their name, those that can go on the list first. One named in
+// full stays: "pho" is Phở here, where Enter would make a new item of it, and
+// two rooms can each have a Soap.
+export const listOffers = (items, name, isOn) => {
+  const query = foldForSearch(name);
+  return query
+    ? items
+        .filter((item) => nameHas(item, query))
+        .sort((a, b) => isOn(a) - isOn(b) || byWhere(query)(a, b))
+        .slice(0, MAX_ON_LIST)
+    : [];
 };

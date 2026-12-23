@@ -25,11 +25,13 @@ import {
 import { Stepper } from "../components/QuantityControl";
 import DatesSheet from "../components/DatesSheet";
 import { haptics } from "../utils/haptics";
-import { takeOffList, untickChanges } from "../utils/inventoryLogic";
+import { lastBought, takeOffList, untickChanges } from "../utils/inventoryLogic";
+import { listOffers } from "../utils/quickAdd";
 import { loadCart, saveCart } from "../utils/storage";
 import {
   DEFAULT_ROOM,
   FIGURES,
+  MAX_QUANTITY,
   ROOMS,
   SPACING,
   RADIUS,
@@ -81,6 +83,7 @@ export default function ShoppingScreen({ navigation }) {
   const [newName, setNewName] = useState("");
   const [newRoom, setNewRoom] = useState(DEFAULT_ROOM);
   const [addFocused, setAddFocused] = useState(false);
+  const nameRef = useRef(null);
   // Items ticked off this trip: id -> { count, before }. They stay on screen,
   // ticked, so a wrong tap can be undone and more can be added. Saved, so the
   // trip survives the app being killed halfway round the shop.
@@ -166,11 +169,7 @@ export default function ShoppingScreen({ navigation }) {
     if (existing && isOnBuyList(existing)) {
       showNotice(`${existing.name} is already on the list`);
     } else if (existing) {
-      updateItem(
-        existing.id,
-        { wanted: true, snoozed: false },
-        { action: "Added to the shopping list" }
-      );
+      markWanted(existing);
     } else {
       addItem({
         name,
@@ -184,13 +183,15 @@ export default function ShoppingScreen({ navigation }) {
     setNewName("");
   };
 
+  // As many as last time; the row's stepper corrects it.
   const tick = (item) => {
-    const q = item.quantity + 1;
+    const count = Math.min(lastBought(item), MAX_QUANTITY - item.quantity);
+    const q = item.quantity + count;
     haptics.success();
     setInCart((prev) => ({
       ...prev,
       [item.id]: {
-        count: 1,
+        count,
         before: {
           quantity: item.quantity,
           wanted: !!item.wanted,
@@ -205,7 +206,7 @@ export default function ShoppingScreen({ navigation }) {
       item.id,
       { quantity: q },
       {
-        action: `Bought ${countText(1, item.unit)} (${q} in stock)`,
+        action: `Bought ${countText(count, item.unit)} (${q} in stock)`,
         quantityBefore: item.quantity,
         quantityAfter: q,
       }
@@ -233,7 +234,7 @@ export default function ShoppingScreen({ navigation }) {
 
   const changeCount = (item, delta) => {
     const entry = inCart[item.id];
-    if (!entry) {
+    if (!entry || item.quantity + delta > MAX_QUANTITY) {
       return;
     }
     const count = entry.count + delta;
@@ -254,6 +255,7 @@ export default function ShoppingScreen({ navigation }) {
             : `Put 1 ${unitFor(1, item.unit)} back (${q} in stock)`,
         quantityBefore: item.quantity,
         quantityAfter: q,
+        bought: count,
       }
     );
   };
@@ -268,13 +270,27 @@ export default function ShoppingScreen({ navigation }) {
     );
   };
 
-  const putOnList = (item) => {
-    haptics.light();
+  const markWanted = (item) =>
     updateItem(
       item.id,
       { wanted: true, snoozed: false },
       { action: "Added to the shopping list" }
     );
+
+  const putOnList = (item) => {
+    haptics.light();
+    markWanted(item);
+  };
+
+  // The person's own items while a name is typed. What's on the list, or bought
+  // on this trip, is only marked.
+  const isDone = (item) => !!inCart[item.id] || isOnBuyList(item);
+  const offers = listOffers(items, newName, isDone);
+  const takeOffer = (item) => {
+    putOnList(item);
+    setNewName("");
+    // The box keeps the keyboard for the next name.
+    nameRef.current?.focus();
   };
 
   const remove = (item) => {
@@ -449,6 +465,7 @@ export default function ShoppingScreen({ navigation }) {
       >
         <View style={[styles.addBar, addFocused && { borderColor: colors.accent }]}>
           <TextInput
+            ref={nameRef}
             style={styles.addInput}
             value={newName}
             onChangeText={setNewName}
@@ -479,6 +496,43 @@ export default function ShoppingScreen({ navigation }) {
             onChange={setNewRoom}
             style={styles.roomChoice}
           />
+        ) : null}
+        {offers.length > 0 ? (
+          <GroupCard style={styles.offers}>
+            {offers.map((item, index) => {
+              const status = inCart[item.id]
+                ? "in the cart"
+                : isOnBuyList(item)
+                ? "on the list"
+                : stockText(item);
+              return (
+                <Fragment key={item.id}>
+                  {index > 0 ? <Hairline /> : null}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.offer}
+                    onPress={() => takeOffer(item)}
+                    disabled={isDone(item)}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isDone(item) }}
+                    accessibilityLabel={
+                      isDone(item) ? `${item.name}, ${status}` : `Put ${item.name} on the list`
+                    }
+                  >
+                    <Text
+                      style={[styles.offerName, isDone(item) && styles.offerDone]}
+                      numberOfLines={1}
+                    >
+                      {item.name}
+                    </Text>
+                    <Text style={styles.offerStatus} numberOfLines={1}>
+                      {`${item.category} · ${status}`}
+                    </Text>
+                  </TouchableOpacity>
+                </Fragment>
+              );
+            })}
+          </GroupCard>
         ) : null}
 
         <View style={[styles.sectionHeaderRow, styles.toBuyHeader]}>
@@ -593,6 +647,31 @@ const createStyles = (colors) =>
     },
     roomChoice: {
       marginTop: 10,
+    },
+    offers: {
+      marginTop: 10,
+    },
+    offer: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 48,
+      paddingHorizontal: 16,
+    },
+    offerName: {
+      ...TYPE.body,
+      flex: 1,
+      color: colors.textPrimary,
+    },
+    offerDone: {
+      color: colors.textSecondary,
+    },
+    offerStatus: {
+      ...TYPE.bodySmall,
+      ...FIGURES,
+      flexShrink: 0,
+      maxWidth: "60%",
+      color: colors.textSecondary,
     },
     toBuyHeader: {
       marginTop: 22,
