@@ -1,5 +1,6 @@
 import {
   ACTIONS,
+  computeLevel,
   computeStep,
   findDuplicate,
   formChanges,
@@ -20,7 +21,10 @@ import {
   getRoomCategories,
   isOnBuyList,
   isPreviouslyHad,
+  getExpiryStatus,
   isStillStocked,
+  openUseBy,
+  useByDate,
   needsExpiryDate,
   setCustomCategories,
   categoryExists,
@@ -535,5 +539,73 @@ describe("damaged storage", () => {
   it("finds nothing in rubbish", () => {
     expect(salvageItems("not json at all")).toEqual([]);
     expect(salvageItems(null)).toEqual([]);
+  });
+});
+
+describe("something opened", () => {
+  const open = (over) => make({ openedAt: dayFromNow(-3), keepsOpenDays: 5, ...over });
+
+  it("goes by whichever date comes first", () => {
+    const soon = open({ expiryDate: dayFromNow(40) });
+    expect(useByDate(soon)).toBe(openUseBy(soon));
+    expect(getExpiryStatus(soon)).toBe("soon");
+    const printed = open({ expiryDate: dayFromNow(1) });
+    expect(useByDate(printed)).toBe(printed.expiryDate);
+    expect(openUseBy(open({ keepsOpenDays: null }))).toBeNull();
+    expect(openUseBy(open({ quantity: 0 }))).toBeNull();
+  });
+
+  it("is reminded of by that date", () => {
+    const at = new Date();
+    at.setHours(8, 0, 0, 0);
+    const [first] = reminderPlan([open({ openedAt: at.toISOString(), expiryDate: dayFromNow(60) })], at);
+    const day = new Date(at);
+    day.setDate(day.getDate() + 5 - REMINDER_DEFAULTS.daysAhead);
+    expect(new Date(first.at).toDateString()).toBe(day.toDateString());
+  });
+
+  it("is gone with the unit it was, but not with a sealed one", () => {
+    expect(step(start(open()), "a", -1).items[0].openedAt).toBeNull();
+    const percent = start(open({ openedPercent: 10 }));
+    expect(step(percent, "a", -1).items[0]).toMatchObject({ quantity: 1, openedAt: null, keepsOpenDays: 5 });
+    const whole = reducer(percent, {
+      type: ACTIONS.STEP_ITEM,
+      payload: { id: "a", dir: -1, whole: true, now: NOW },
+    });
+    expect(whole.items[0]).toMatchObject({ quantity: 1, openedPercent: 10 });
+    expect(whole.items[0].openedAt).toBeTruthy();
+  });
+
+  // What was open went off, not the sealed ones: their printed date is still good.
+  it("past its days, more stock closes it and keeps the printed date", () => {
+    const off = open({ openedAt: dayFromNow(-9), expiryDate: dayFromNow(40) });
+    const { items, undo } = reducer(start(off), {
+      type: ACTIONS.BUY_ITEM,
+      payload: { id: "a", amount: 1, now: NOW },
+    });
+    expect(items[0]).toMatchObject({ openedAt: null, expiryDate: off.expiryDate });
+    expect(undo.type).toBe("change");
+  });
+
+  it("keeps a sensible number of days, whatever was stored", () => {
+    expect(make({ keepsOpenDays: 9999 }).keepsOpenDays).toBe(365);
+    expect(make({ keepsOpenDays: "4" }).keepsOpenDays).toBeNull();
+    expect(make({ openedAt: "never" }).openedAt).toBeNull();
+  });
+});
+
+describe("the open one's level set at once", () => {
+  it("changes nothing where it already is, or when it isn't counted in %", () => {
+    expect(computeLevel(make({ openedPercent: 40 }), 42).changes).toBeNull();
+    expect(computeLevel(make(), 40).changes).toBeNull();
+    expect(computeLevel(make({ quantity: 0, openedPercent: 100 }), 40).changes).toBeNull();
+  });
+
+  it("goes up as well as down, and ends the unit at nothing", () => {
+    expect(computeLevel(make({ openedPercent: 40 }), 70).historyEntry.action).toBe("Set the open one to 70%");
+    expect(computeLevel(make({ openedPercent: 40 }), 0)).toMatchObject({
+      changes: { quantity: 1, openedPercent: 100 },
+      finishedUnit: true,
+    });
   });
 });

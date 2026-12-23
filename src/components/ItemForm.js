@@ -1,10 +1,9 @@
 // The Add and Edit item page. Cancel, the title and Save sit in the bar (Save
-// waits for a name), then the item from the top down: its photo, its name,
-// its category, how much there is, when it expires, when it goes on the
-// shopping list and a note, each card a column of rows with the label on the
-// left and what sets it on the right. On Edit, "Delete item" comes last, set
-// apart. Leaving with unsaved changes asks first, whichever way the person
-// leaves.
+// waits for a name). First the photo beside the name, then one card with what an
+// item always has: its category, how many, and when it expires. More holds the
+// rest (counting in %, how long it keeps open, the shopping list, a note) and says
+// what's set in it while it's closed. On Edit the history and Delete come last.
+// Leaving with unsaved changes asks first, whichever way the person leaves.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -31,17 +30,20 @@ import {
   ChoiceSheet,
   FieldRow,
   GroupCard,
+  GroupRow,
   Hairline,
   OutlinePill,
-  SectionLabel,
+  RoundIconButton,
   Segmented,
   SwitchField,
+  TagButton,
   TextButton,
   TopBar,
   ValuePill,
 } from "./ui";
 import { middayOf, pickDate } from "../utils/datePicker";
 import {
+  MAX_OPEN_DAYS,
   OPENED_STEP,
   QUANTITY_UNITS,
   RADIUS,
@@ -51,13 +53,14 @@ import {
   categoryColor,
   categoryExists,
   foldForSearch,
-  formatExpiryDate,
   getCategoryMeta,
   getRestockRule,
   getRoomCategories,
   getRoomMeta,
   isTrackingOpened,
   mixHex,
+  restockFigures,
+  shortDate,
   stockText,
 } from "../utils/constants";
 
@@ -74,6 +77,16 @@ const MATCH_OPTIONS = [
 
 const MAX_SUGGESTIONS = 3;
 
+// When a line of the history was: "21 Dec, 14:05".
+const historyTime = (iso) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime())
+    ? ""
+    : `${shortDate(iso)}, ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+};
+
+const HISTORY_SHOWN = 10;
+
 // Every stepper on the page is this wide between its buttons, so they line up.
 const STEPPER = { size: 34, valueWidth: 64 };
 
@@ -85,6 +98,7 @@ export default function ItemForm({
   onCancel,
   onDelete,
   onOpenExisting,
+  startMore = false,
 }) {
   const { colors, isDark, pictures } = useTheme();
   const { items, addCategory } = useInventory();
@@ -111,7 +125,11 @@ export default function ItemForm({
     startRule.percent !== null ? startRule.percent : 20
   );
   const [restockMatch, setRestockMatch] = useState(startRule.match);
+  const [keepsOpenDays, setKeepsOpenDays] = useState(initial.keepsOpenDays || 0);
   const [note, setNote] = useState(initial.note || "");
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(startMore);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [expiryEnabled, setExpiryEnabled] = useState(!!initial.expiryDate);
   // A new date is a day, kept at midday (see middayOf); one the item has stays.
   const [expiryDate, setExpiryDate] = useState(
@@ -124,7 +142,6 @@ export default function ItemForm({
 
   const named = name.trim().length > 0;
   const [nameFocused, setNameFocused] = useState(false);
-  const [noteFocus, setNoteFocus] = useState(false);
   const selectedMeta = getCategoryMeta(category);
   const tint = categoryColor(selectedMeta, isDark);
   const rule = {
@@ -142,6 +159,7 @@ export default function ItemForm({
     unit,
     openedPercent: openedEnabled ? openedPercent : null,
     expiryDate: expiryEnabled ? expiryDate.toISOString() : null,
+    keepsOpenDays: keepsOpenDays || null,
     recurring,
     restockUnits: rule.units,
     restockPercent: rule.percent,
@@ -223,6 +241,7 @@ export default function ItemForm({
     if (label) {
       setCategory(label);
       setNewCategory(null);
+      setCategoryOpen(false);
     } else {
       Alert.alert(
         "Can't use that name",
@@ -251,13 +270,9 @@ export default function ItemForm({
     }
   };
 
-  const toggleExpiry = (value) => {
-    if (value) {
-      chooseDate();
-    } else {
-      setExpiryEnabled(false);
-      setIosPickerOpen(false);
-    }
+  const clearDate = () => {
+    setExpiryEnabled(false);
+    setIosPickerOpen(false);
   };
 
   const pick = async (fromCamera) => {
@@ -355,7 +370,14 @@ export default function ItemForm({
     onOpenExisting(item);
   };
 
-  const dateText = formatExpiryDate(expiryDate.toISOString());
+  const dateText = shortDate(expiryDate.toISOString());
+  // What's set under More, for while it's closed.
+  const moreSet = [
+    recurring ? `List at ${restockFigures(rule)}` : null,
+    keepsOpenDays ? `${keepsOpenDays}d open` : null,
+    note.trim() ? "Note" : null,
+  ].filter(Boolean);
+  const history = (initial.history || []).slice(-HISTORY_SHOWN).reverse();
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -373,6 +395,8 @@ export default function ItemForm({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={[styles.card, nameFocused && styles.cardFocused]}>
+            <View style={styles.nameRow}>
           {/* Without pictures there's no photo to show or pick; one the item
               already has is kept as it is. */}
           {pictures ? (
@@ -390,20 +414,18 @@ export default function ItemForm({
                 {imageUri ? (
                   <Image source={{ uri: imageUri }} style={styles.photo} />
                 ) : (
-                  <MaterialCommunityIcons name={selectedMeta.icon} size={44} color={tint} />
+                  <MaterialCommunityIcons name={selectedMeta.icon} size={30} color={tint} />
                 )}
               </TouchableOpacity>
               <View style={styles.photoBadge} pointerEvents="none">
                 <MaterialCommunityIcons
                   name={imageUri ? "pencil" : "camera-plus-outline"}
-                  size={16}
+                  size={13}
                   color={colors.textPrimary}
                 />
               </View>
             </View>
           ) : null}
-
-          <View style={[styles.card, nameFocused && styles.cardFocused]}>
             <TextInput
               style={styles.nameInput}
               value={name}
@@ -421,6 +443,7 @@ export default function ItemForm({
               accessibilityLabel="Item name"
               {...(Platform.OS === "web" ? { onSubmitEditing: save } : {})}
             />
+            </View>
             {suggestions.map((item) => (
               <React.Fragment key={item.id}>
                 <Hairline />
@@ -455,8 +478,17 @@ export default function ItemForm({
             ))}
           </View>
 
-          <SectionLabel>Category</SectionLabel>
-          <View style={[styles.card, styles.cardPadded]}>
+          <GroupCard style={styles.section}>
+            <FieldRow label="Category" first>
+              <ValuePill
+                label={category}
+                open={categoryOpen}
+                onPress={() => setCategoryOpen((prev) => !prev)}
+                accessibilityLabel={`Category, ${category}`}
+              />
+            </FieldRow>
+            {categoryOpen ? (
+              <View style={styles.choices}>
             <Segmented options={ROOM_OPTIONS} value={room} onChange={changeRoom} />
             <View style={styles.chips}>
               {getRoomCategories(room).map((cat) => {
@@ -468,7 +500,10 @@ export default function ItemForm({
                     activeOpacity={0.7}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    onPress={() => setCategory(cat.label)}
+                    onPress={() => {
+                      setCategory(cat.label);
+                      setCategoryOpen(false);
+                    }}
                     style={[
                       styles.chip,
                       active && {
@@ -519,11 +554,17 @@ export default function ItemForm({
                 <TextButton label="Cancel" onPress={() => setNewCategory(null)} />
               </View>
             ) : null}
-          </View>
-
-          <SectionLabel>Amount</SectionLabel>
-          <GroupCard>
-            <FieldRow label="Count" first>
+              </View>
+            ) : null}
+            {/* The unit is this row's label: "bottles − 2 +". */}
+            <Hairline />
+            <View style={styles.countRow}>
+              <ValuePill
+                label={unit}
+                open={unitOpen}
+                onPress={() => setUnitOpen((prev) => !prev)}
+                accessibilityLabel={`Unit, ${unit}`}
+              />
               <QuantityControl
                 value={quantity}
                 onChange={setQuantity}
@@ -531,15 +572,7 @@ export default function ItemForm({
                 label="Count"
                 {...STEPPER}
               />
-            </FieldRow>
-            <FieldRow label="Unit">
-              <ValuePill
-                label={unit}
-                open={unitOpen}
-                onPress={() => setUnitOpen((prev) => !prev)}
-                accessibilityLabel={`Unit, ${unit}`}
-              />
-            </FieldRow>
+            </View>
             {unitOpen ? (
               <View style={[styles.chips, styles.unitChips]}>
                 {QUANTITY_UNITS.map((u) => (
@@ -561,37 +594,23 @@ export default function ItemForm({
                 ))}
               </View>
             ) : null}
-            <SwitchField label="Track in %" value={openedEnabled} onValueChange={setOpenedEnabled} />
-            {openedEnabled ? (
-              <FieldRow label="Open one">
-                <QuantityControl
-                  value={openedPercent}
-                  onChange={setOpenedPercent}
-                  min={0}
-                  max={100}
-                  step={OPENED_STEP}
-                  unitLabel="%"
-                  label="Open one"
-                  {...STEPPER}
-                />
-              </FieldRow>
-            ) : null}
-          </GroupCard>
-
-          <SectionLabel>Expiry</SectionLabel>
-          <GroupCard>
-            <SwitchField label="Expiry date" value={expiryEnabled} onValueChange={toggleExpiry} first />
-            {expiryEnabled ? (
-              <FieldRow label="Date">
-                <ValuePill
-                  label={dateText}
-                  icon="calendar-blank-outline"
-                  open={iosPickerOpen}
-                  onPress={chooseDate}
-                  accessibilityLabel={`Expiry date, ${dateText}`}
-                />
-              </FieldRow>
-            ) : null}
+            <FieldRow label="Expires">
+              {expiryEnabled ? (
+                <>
+                  <ValuePill
+                    label={dateText}
+                    icon="calendar-blank-outline"
+                    open={iosPickerOpen}
+                    onPress={chooseDate}
+                    accessibilityLabel={`Expiry date, ${dateText}`}
+                  />
+                  <View style={styles.between} />
+                  <RoundIconButton icon="close" label="Remove the date" size={34} onPress={clearDate} />
+                </>
+              ) : (
+                <TagButton label="Set" accessibilityLabel="Set the expiry date" onPress={chooseDate} />
+              )}
+            </FieldRow>
             {expiryEnabled && iosPickerOpen ? (
               <DateTimePicker
                 value={expiryDate}
@@ -603,13 +622,19 @@ export default function ItemForm({
             ) : null}
           </GroupCard>
 
-          <SectionLabel>Shopping list</SectionLabel>
-          <GroupCard>
+          <GroupCard style={styles.section}>
+            <Disclosure
+              label="More"
+              detail={moreOpen ? "" : moreSet.join(" · ")}
+              open={moreOpen}
+              onPress={() => setMoreOpen((prev) => !prev)}
+            />
+            {moreOpen ? (
+              <>
             <SwitchField
-              label="When it's running low"
+              label="Buy when low"
               value={recurring}
               onValueChange={setRecurring}
-              first
             />
             {recurring ? (
               <FieldRow label="Down to">
@@ -654,22 +679,42 @@ export default function ItemForm({
                 </View>
               </>
             ) : null}
-          </GroupCard>
-
-          <SectionLabel>Note</SectionLabel>
-          <View style={[styles.card, noteFocus && styles.cardFocused]}>
+            <SwitchField label="Track in %" value={openedEnabled} onValueChange={setOpenedEnabled} />
+            {openedEnabled ? (
+              <FieldRow label="Open one">
+                <QuantityControl
+                  value={openedPercent}
+                  onChange={setOpenedPercent}
+                  min={0}
+                  max={100}
+                  step={OPENED_STEP}
+                  unitLabel="%"
+                  label="Open one"
+                  {...STEPPER}
+                />
+              </FieldRow>
+            ) : null}
+            <FieldRow label="Days once open">
+              <QuantityControl
+                value={keepsOpenDays}
+                onChange={setKeepsOpenDays}
+                min={0}
+                max={MAX_OPEN_DAYS}
+                label="Days it keeps once open"
+                {...STEPPER}
+              />
+            </FieldRow>
+            <Hairline />
             <TextInput
               style={styles.noteInput}
               value={note}
               onChangeText={setNote}
               onFocus={() => {
                 noteFocused.current = true;
-                setNoteFocus(true);
                 showNote();
               }}
               onBlur={() => {
                 noteFocused.current = false;
-                setNoteFocus(false);
               }}
               onContentSizeChange={() => {
                 if (noteFocused.current) {
@@ -677,10 +722,34 @@ export default function ItemForm({
                 }
               }}
               multiline
+              placeholder="Note"
+              placeholderTextColor={colors.textSecondary}
               textAlignVertical="top"
               accessibilityLabel="Note"
             />
-          </View>
+              </>
+            ) : null}
+          </GroupCard>
+
+          {mode === "edit" && history.length > 0 ? (
+            <GroupCard style={styles.section}>
+              <Disclosure
+                label="History"
+                detail={historyOpen ? "" : historyTime(history[0].date)}
+                open={historyOpen}
+                onPress={() => setHistoryOpen((prev) => !prev)}
+              />
+              {historyOpen
+                ? history.map((entry, index) => (
+                    <GroupRow
+                      key={`${entry.date}-${index}`}
+                      title={entry.action}
+                      subtitle={historyTime(entry.date)}
+                    />
+                  ))
+                : null}
+            </GroupCard>
+          ) : null}
 
           {mode === "edit" && onDelete ? (
             <OutlinePill
@@ -705,6 +774,32 @@ export default function ItemForm({
   );
 }
 
+// A card's first line that opens the rest of it, with what's inside in a few words.
+function Disclosure({ label, detail, open, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return (
+    <TouchableOpacity
+      activeOpacity={0.6}
+      onPress={onPress}
+      style={styles.disclosure}
+      accessibilityRole="button"
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
+      accessibilityState={{ expanded: open }}
+    >
+      <Text style={styles.disclosureLabel}>{label}</Text>
+      <Text style={styles.disclosureDetail} numberOfLines={1}>
+        {detail}
+      </Text>
+      <MaterialCommunityIcons
+        name={open ? "chevron-up" : "chevron-down"}
+        size={22}
+        color={colors.textSecondary}
+      />
+    </TouchableOpacity>
+  );
+}
+
 const createStyles = (colors) =>
   StyleSheet.create({
     safe: {
@@ -725,21 +820,58 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       overflow: "hidden",
     },
-    cardPadded: {
-      padding: 16,
-    },
     cardFocused: {
       borderColor: colors.accent,
     },
+    section: {
+      marginTop: 14,
+    },
+    between: {
+      width: 10,
+    },
+    countRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      minHeight: 58,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+    },
+    choices: {
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+    },
+    disclosure: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: 58,
+      paddingLeft: 16,
+      paddingRight: 14,
+    },
+    disclosureLabel: {
+      ...TYPE.body,
+      color: colors.textPrimary,
+    },
+    disclosureDetail: {
+      ...TYPE.bodySmall,
+      flex: 1,
+      marginLeft: 16,
+      marginRight: 6,
+      textAlign: "right",
+      color: colors.textSecondary,
+    },
+    nameRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
     photoWrap: {
-      alignSelf: "center",
-      marginTop: 4,
-      marginBottom: 18,
+      margin: 12,
+      marginRight: 4,
     },
     photoTile: {
-      width: 112,
-      height: 112,
-      borderRadius: RADIUS.card,
+      width: 68,
+      height: 68,
+      borderRadius: RADIUS.tile,
       borderWidth: 1,
       borderColor: colors.border,
       alignItems: "center",
@@ -752,11 +884,11 @@ const createStyles = (colors) =>
     },
     photoBadge: {
       position: "absolute",
-      right: -6,
-      bottom: -6,
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      right: -5,
+      bottom: -5,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface,
@@ -764,6 +896,9 @@ const createStyles = (colors) =>
       justifyContent: "center",
     },
     nameInput: {
+      flex: 1,
+      // A browser's box is otherwise as wide as it likes, and pushes the card along.
+      minWidth: 0,
       ...TYPE.title,
       fontSize: 20,
       minHeight: 58,

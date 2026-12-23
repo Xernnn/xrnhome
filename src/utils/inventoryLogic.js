@@ -5,6 +5,7 @@
 import {
   DEFAULT_ROOM,
   EXPIRING_SOON_DAYS,
+  MAX_OPEN_DAYS,
   MAX_HISTORY_ENTRIES,
   MAX_QUANTITY,
   OPENED_STEP,
@@ -19,6 +20,7 @@ import {
   roomExists,
   roundPercent,
   unitFor,
+  useByDate,
 } from "./constants";
 
 export const initialState = {
@@ -39,6 +41,8 @@ export const ACTIONS = {
   ADD_ITEM: "ADD_ITEM",
   UPDATE_ITEM: "UPDATE_ITEM",
   STEP_ITEM: "STEP_ITEM",
+  SET_LEVEL: "SET_LEVEL",
+  SET_COUNT: "SET_COUNT",
   BUY_ITEM: "BUY_ITEM",
   MERGE_ITEMS: "MERGE_ITEMS",
   DELETE_ITEM: "DELETE_ITEM",
@@ -80,6 +84,7 @@ const settle = (item) => {
       openedPercent: isTrackingOpened(next) ? 100 : next.openedPercent,
       expiryDate: null,
       expiryWanted: next.expiryWanted || !!next.expiryDate,
+      ...(next.openedAt ? { openedAt: null } : {}),
     };
   }
   if (next.openCovered) {
@@ -110,6 +115,36 @@ const mergedExpiry = (existing, incoming) => {
   return existing.expiryDate < incoming.expiryDate
     ? existing.expiryDate
     : incoming.expiryDate;
+};
+
+// When it was opened and how long it keeps open. A device from before 1.9.0 drops
+// both from what it saves, which isn't the same as having cleared them (that's
+// null), so a missing one stays missing here for mergeCopies to fill in.
+const OPEN_FIELDS = ["openedAt", "keepsOpenDays"];
+const cleanOpen = (raw) => ({
+  ...(raw.openedAt === undefined ? {} : { openedAt: parseExpiry(raw.openedAt) }),
+  ...(raw.keepsOpenDays === undefined
+    ? {}
+    : {
+        keepsOpenDays:
+          Number.isFinite(raw.keepsOpenDays) && raw.keepsOpenDays >= 1
+            ? Math.min(Math.round(raw.keepsOpenDays), MAX_OPEN_DAYS)
+            : null,
+      }),
+});
+
+// Of two records' open ones, the one that was opened first; how long it keeps from
+// whichever knows.
+const mergedOpen = (a, b) => {
+  const opened = [a, b]
+    .filter((item) => item.quantity > 0 && item.openedAt)
+    .map((item) => item.openedAt)
+    .sort()[0];
+  const days = a.keepsOpenDays || b.keepsOpenDays;
+  return {
+    ...(opened || a.openedAt !== undefined ? { openedAt: opened || null } : {}),
+    ...(days || a.keepsOpenDays !== undefined ? { keepsOpenDays: days || null } : {}),
+  };
 };
 
 // When two records of one item merge, the open unit comes from whichever of
@@ -294,6 +329,7 @@ export const normalizeItem = (raw, migrateToV2) => {
     wanted: !!raw.wanted,
     snoozed: !!raw.snoozed,
     openCovered: !!raw.openCovered,
+    ...cleanOpen(raw),
     ...cleanRestockRule(raw),
     note: typeof raw.note === "string" ? raw.note : "",
     createdAt: typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : now,
@@ -350,6 +386,7 @@ const mergeTwo = (a, b) => {
     wanted: keep.wanted || drop.wanted,
     snoozed: keep.snoozed && drop.snoozed,
     openCovered: keep.openCovered && drop.openCovered,
+    ...mergedOpen(keep, drop),
     ...ruleOf(keep, drop),
     history: capHistory(
       [...(keep.history || []), ...(drop.history || [])].sort(byDate)
@@ -411,7 +448,8 @@ const FIELD_GROUPS = [
   ["unit"],
   ["note"],
   ["recurring", "neverRecommend", "restockUnits", "restockPercent", "restockMatch"],
-  ["openedPercent", "openCovered", "expiryDate", "expiryWanted", "wanted", "snoozed"],
+  ["keepsOpenDays"],
+  ["openedPercent", "openCovered", "openedAt", "expiryDate", "expiryWanted", "wanted", "snoozed"],
 ];
 
 const groupChanged = (group, item, base) =>
@@ -526,6 +564,27 @@ const underCurrentIds = (list, into) => {
   });
 };
 
+// The server's items, with what a device from before 1.9.0 left out of them put
+// back from the copy it built on, or from this device's (see cleanOpen).
+const withOpenFields = (theirs, base, mine) => {
+  if (!theirs.some((item) => OPEN_FIELDS.some((field) => item[field] === undefined))) {
+    return theirs;
+  }
+  const known = new Map([...mine, ...(base || [])].map((item) => [item.id, item]));
+  return theirs.map((item) => {
+    const from = known.get(item.id);
+    const missing = OPEN_FIELDS.filter(
+      (field) => item[field] === undefined && from?.[field] !== undefined
+    );
+    return missing.length === 0
+      ? item
+      : settle({
+          ...item,
+          ...Object.fromEntries(missing.map((field) => [field, from[field]])),
+        });
+  });
+};
+
 // This device's items and the server's, as one list. `base` is the server copy
 // this device last built on (null when there isn't one), which is what tells
 // "they deleted it" from "I just added it". A deletion only wins over an item
@@ -539,7 +598,7 @@ const underCurrentIds = (list, into) => {
 // a deletion, keep it, and count its stock again on top of the record that took
 // it in.
 export const mergeCopies = (baseCopy, mineCopy, theirsCopy) => {
-  const copies = [baseCopy, mineCopy, theirsCopy];
+  const copies = [baseCopy, mineCopy, withOpenFields(theirsCopy, baseCopy, mineCopy)];
   const into = foldedInto(copies);
   const [base, mine, theirs] = copies.map((list) => underCurrentIds(list, into));
   const before = new Map((base || []).map((item) => [item.id, item]));
@@ -599,19 +658,46 @@ export const mergeCategories = (base, mine, theirs) => {
   return merged;
 };
 
+// The open one is gone, if there was one.
+const closed = (item) => (item.openedAt ? { openedAt: null } : {});
+
+// What's left of the open one, set at once: the level bar on the item's sheet. At
+// 0% it's finished, as − at the last step does.
+export function computeLevel(item, percent) {
+  const level = roundPercent(percent);
+  if (!item || !isTrackingOpened(item) || item.quantity <= 0 || level === item.openedPercent) {
+    return computeStep(null, 0);
+  }
+  if (level === 0) {
+    return computeStep({ ...item, openedPercent: OPENED_STEP }, -1);
+  }
+  const used = item.openedPercent - level;
+  return {
+    changes: { openedPercent: level },
+    historyEntry: {
+      action: used > 0 ? `Used ${used}% (${level}% left)` : `Set the open one to ${level}%`,
+      quantityBefore: item.quantity,
+      quantityAfter: item.quantity,
+    },
+    willEmpty: false,
+    finishedUnit: false,
+  };
+}
+
 /**
  * Pure helper that computes the result of a +/- step on an item.
- * dir > 0 increases, dir < 0 decreases.
+ * dir > 0 increases, dir < 0 decreases. With `whole`, a % item is counted in
+ * whole units like any other, and its open one stays as it is.
  * `willEmpty` reports that the change leaves the item at zero units,
  * `finishedUnit` that it used up an open unit. Plus can't put either back (the
  * percent and any expiry date are gone), so those steps get an Undo.
  */
-export function computeStep(item, dir) {
+export function computeStep(item, dir, whole = false) {
   const noop = { changes: null, historyEntry: null, willEmpty: false, finishedUnit: false };
   if (!item) {
     return noop;
   }
-  const tracking = isTrackingOpened(item);
+  const tracking = isTrackingOpened(item) && !whole;
 
   if (dir > 0) {
     if (tracking && item.quantity > 0 && item.openedPercent < 100) {
@@ -661,7 +747,7 @@ export function computeStep(item, dir) {
     // in % even when that was the last unit.
     const q = item.quantity - 1;
     return {
-      changes: { quantity: q, openedPercent: 100 },
+      changes: { quantity: q, openedPercent: 100, ...closed(item) },
       historyEntry: {
         action:
           q === 0
@@ -675,10 +761,12 @@ export function computeStep(item, dir) {
     };
   }
 
+  // What isn't counted in % is used up open one first. A whole unit taken off a %
+  // item is a sealed one, while there is one.
   const q = item.quantity - 1;
   return {
     ...noop,
-    changes: { quantity: q },
+    changes: { quantity: q, ...(whole && isTrackingOpened(item) ? {} : closed(item)) },
     historyEntry: {
       action:
         q === 0
@@ -729,6 +817,10 @@ export const undoChange = (current, before, after, now) => {
   return settle(next);
 };
 
+// Whether the printed date has passed, whatever the open one says.
+const printedExpired = (item) =>
+  getExpiryStatus({ ...item, openedAt: null }) === "expired";
+
 // Applies a change to the item at `index`. `undoLabel` keeps a copy of the item
 // as it was, and as the change left it, and offers it back.
 const applyChange = (state, index, { changes, historyEntry, now, undoLabel }) => {
@@ -755,13 +847,17 @@ const applyChange = (state, index, { changes, historyEntry, now, undoLabel }) =>
   // A date that has passed belonged to the stock that went off, not to what was
   // just bought.
   const replacedExpired =
+    restocked && changes.expiryDate === undefined && printedExpired(existing);
+  // So did an open one that was past its days.
+  const replacedOpen =
     restocked &&
-    changes.expiryDate === undefined &&
-    getExpiryStatus(existing) === "expired";
+    changes.openedAt === undefined &&
+    getExpiryStatus({ ...existing, expiryDate: null }) === "expired";
   const merged = {
     ...existing,
     ...(restocked ? { wanted: false, snoozed: false, openCovered: true } : {}),
     ...(replacedExpired ? { expiryDate: null, expiryWanted: true } : {}),
+    ...(replacedOpen ? { openedAt: null } : {}),
     ...changes,
   };
   const items = [...state.items];
@@ -829,7 +925,7 @@ export function reducer(state, action) {
       // A date that has passed belonged to the stock that went off, as when more
       // is bought on the item's page (applyChange): what's added keeps only a
       // date of its own.
-      const outdated = bought && getExpiryStatus(existing) === "expired";
+      const outdated = bought && printedExpired(existing);
       const items = [...state.items];
       items[index] = settle({
         ...existing,
@@ -889,14 +985,18 @@ export function reducer(state, action) {
 
     // The step is worked out here, from the item as it stands, because the
     // button's own copy can be a render behind when taps come quickly.
+    case ACTIONS.SET_LEVEL:
     case ACTIONS.STEP_ITEM: {
-      const { id, dir, now } = action.payload;
+      const { id, dir, whole, percent, now } = action.payload;
       const index = state.items.findIndex((item) => item.id === id);
       if (index === -1) {
         return state;
       }
       const item = state.items[index];
-      const { changes, historyEntry, willEmpty, finishedUnit } = computeStep(item, dir);
+      const { changes, historyEntry, willEmpty, finishedUnit } =
+        action.type === ACTIONS.SET_LEVEL
+          ? computeLevel(item, percent)
+          : computeStep(item, dir, whole);
       if (!changes) {
         return state;
       }
@@ -906,6 +1006,32 @@ export function reducer(state, action) {
         ? `Finished a ${unitFor(1, item.unit)} of ${item.name}`
         : null;
       return applyChange(state, index, { changes, historyEntry, now, undoLabel });
+    }
+
+    // A count typed in: what there is, however it came to be.
+    case ACTIONS.SET_COUNT: {
+      const { id, now } = action.payload;
+      const index = state.items.findIndex((item) => item.id === id);
+      const item = state.items[index];
+      const quantity = Number.isFinite(action.payload.quantity)
+        ? cleanQuantity(action.payload.quantity)
+        : null;
+      if (!item || quantity === null || quantity === item.quantity) {
+        return state;
+      }
+      return applyChange(state, index, {
+        changes: { quantity },
+        historyEntry: {
+          action: `Counted ${countText(quantity, item.unit)}`,
+          quantityBefore: item.quantity,
+          quantityAfter: quantity,
+        },
+        now,
+        undoLabel:
+          quantity === 0
+            ? `${item.name} ran out`
+            : `${item.name}: ${countText(quantity, item.unit)} now`,
+      });
     }
 
     case ACTIONS.BUY_ITEM: {
@@ -1051,7 +1177,15 @@ export const untickChanges = (item, entry) => {
     ...(nothingElseHappened && before.expiryDate
       ? { expiryDate: before.expiryDate }
       : {}),
+    ...(nothingElseHappened && before.openedAt ? { openedAt: before.openedAt } : {}),
   };
+};
+
+// How many were bought last time, offered for the next: 1 until it's known.
+export const lastBought = (item) => {
+  const last = [...(item?.history || [])].reverse().find((entry) => /^Bought /.test(entry.action));
+  const amount = last ? last.quantityAfter - last.quantityBefore : 1;
+  return Number.isFinite(amount) && amount >= 1 ? amount : 1;
 };
 
 // Items that would be one record with `candidate`, for the Edit form to warn
@@ -1079,6 +1213,7 @@ const FORM_GROUPS = [
   ["quantity", "openedPercent"],
   ["recurring", "restockUnits", "restockPercent", "restockMatch"],
   ["expiryDate"],
+  ["keepsOpenDays"],
 ];
 
 // What saving the Edit form writes onto `current` (the item as it is now): the
@@ -1151,10 +1286,11 @@ export const reminderPlan = (items, now = new Date(), when = REMINDER_DEFAULTS) 
     days.get(key)[kind].push(name);
   };
   items.forEach((item) => {
-    if (item.quantity <= 0 || !item.expiryDate) {
+    const date = useByDate(item);
+    if (item.quantity <= 0 || !date) {
       return;
     }
-    const expiry = new Date(item.expiryDate);
+    const expiry = new Date(date);
     if (Number.isNaN(expiry.getTime())) {
       return;
     }

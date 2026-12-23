@@ -13,6 +13,7 @@ import React, {
 import { AppState } from "react-native";
 
 import { useInventory } from "./InventoryContext";
+import { useByDate } from "../utils/constants";
 import { cleanReminderTime, reminderPlan } from "../utils/inventoryLogic";
 import {
   allowExactReminders,
@@ -64,7 +65,7 @@ export function RemindersProvider({ children }) {
     });
   }, []);
 
-  const hasDates = items.some((item) => item.quantity > 0 && item.expiryDate);
+  const hasDates = items.some((item) => item.quantity > 0 && useByDate(item));
 
   // Asked once. A "no" is kept, and Settings can still turn them on.
   useEffect(() => {

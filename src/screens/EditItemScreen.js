@@ -29,7 +29,7 @@ const askToMerge = (edited, other) =>
   });
 
 export default function EditItemScreen({ navigation, route }) {
-  const { itemId } = route.params || {};
+  const { itemId, more } = route.params || {};
   const { items, getItemById, updateItem, deleteItem, mergeItems } = useInventory();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -111,6 +111,7 @@ export default function EditItemScreen({ navigation, route }) {
       onSave={save}
       onCancel={() => navigation.goBack()}
       onDelete={remove}
+      startMore={!!more}
     />
   );
 }

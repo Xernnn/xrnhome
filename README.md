@@ -18,11 +18,11 @@ and update itself from it. Your data goes nowhere else.
 
 | An item | Editing it | When it goes on the list | Settings |
 | :--: | :--: | :--: | :--: |
-| ![An item's page: its expiry date, two bottles with the open one at 60%, its shopping-list rule, a note and its history](docs/screenshots/detail-light.png) | ![The top of the item form: photo, name, type and category, count and unit](docs/screenshots/edit-light.png) | ![The rest of the item form: the open one's %, the expiry date, and "when it's running low" set to 1 left or 20%](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, pictures or text only, sync, your categories](docs/screenshots/settings-light.png) |
+| ![An item over the Food tab: two bottles, a bar for the open one, buttons for bought, to buy and opened, then its dates and a note](docs/screenshots/detail-light.png) | ![The item form: photo and name, category, count and unit, expiry date, and the rest folded under More](docs/screenshots/edit-light.png) | ![More, unfolded: buy when low set to 1 left or 20%, track in %, and the days it keeps once open](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, pictures or text only, sync, your categories](docs/screenshots/settings-light.png) |
 
 | Text only | Household, text only | An item, text only | Text only, dark |
 | :--: | :--: | :--: | :--: |
-| ![The Food tab with text only: names on white cards on each category's panel, twice as many to a screen, with the cart and the date beside the name](docs/screenshots/food-text-light.png) | ![The Household tab with text only, three on the shopping list](docs/screenshots/household-text-light.png) | ![An item's page with text only: its name, a dot in its category's colour, then the expiry date, the count, the shopping list and the history](docs/screenshots/detail-text-light.png) | ![The Food tab with text only in the dark theme](docs/screenshots/food-text-dark.png) |
+| ![The Food tab with text only: names on white cards on each category's panel, twice as many to a screen, with the cart and the date beside the name](docs/screenshots/food-text-light.png) | ![The Household tab with text only, three on the shopping list](docs/screenshots/household-text-light.png) | ![An item with text only: its name, a dot in its category's colour, then the count, the buttons and the dates](docs/screenshots/detail-text-light.png) | ![The Food tab with text only in the dark theme](docs/screenshots/food-text-dark.png) |
 
 The screenshots are made-up items in the laptop version at phone size. On a
 phone, Settings also has Check for updates, Expiry reminders, and Export and
@@ -42,8 +42,17 @@ Import data.
 - **No doubles** — adding something you already have, by the same name in the
   same category, adds to that item instead of making a second card. Renaming an
   item into one you have offers to merge the two.
+- **One tap to an item** — tapping a card brings the item up over the page: a big
+  count with − and + (tap the number to type it), and buttons for bought, to buy
+  and opened. Pull it down to put it away. The pencil opens the form, where only
+  the name, category, count and date show until you unfold **More**.
 - **Count part-used items** — for things like a bottle of oil, track how much of
-  the open one is left instead of pretending it is full or empty.
+  the open one is left instead of pretending it is full or empty: drag its bar to
+  what's left, or press **Finished**.
+- **Good for so long once open** — press **Opened** when you open the milk and say
+  how many days it keeps. The date that counts is then the open one's, or the
+  printed one if that comes first, on the card, in the banner and in reminders.
+  The app remembers the days for the next one.
 - **Expiry dates** — give an item an optional expiry date. Anything expired or
   due within four days is flagged on its card and counted in a banner at the top
   of its tab, whose **Show** narrows the tab to just those. With Expiry reminders
@@ -67,10 +76,12 @@ Import data.
   "Ran out", one tap from going back on it. Deleting, finishing a unit and taking
   something off the list all show an undo button for a few seconds, and a form
   with unsaved changes asks before it closes.
-- **Quick to add** — after a shop, the room's quick-add button opens a box: type
-  a name, press Enter, type the next. A name you already have adds to that item;
-  a new one goes to the category you pick, with a count and a unit. **More…**
-  takes the name to the full form, for a photo or a date.
+- **Quick to add** — after a shop, the **+** at the top opens a box: type a
+  name, press Enter, type the next. What ran out is there to tap, and so are the
+  things you have whose names match, each with as many as you bought last time.
+  A name you already have adds to that item; a new one goes to the category you
+  pick, with a count, a unit and an expiry date if it has one. **All details**
+  takes it to the full form, for a photo.
 - **Quick to browse** — items sit three to a row, each category on a panel in
   its own colour, and every card in a category takes that colour too, so a
   category is easy to find at a glance. A card shows a green cart when it's on
@@ -83,8 +94,8 @@ Import data.
 - **Text only** — Settings → Appearance turns the pictures off: no photos and no
   category icons, only names, so a screen holds about twice as many items. Each
   card keeps its category's panel, the cart and the date go beside the name, and
-  − and + stay under it; a window wide enough fits more cards to a row. The item's
-  page starts with its name, and the form has no photo to pick, though a photo the
+  − and + stay under it; a window wide enough fits more cards to a row. An
+  item starts with its name, and the form has no photo to pick, though a photo the
   item has is kept. Each device keeps its own choice, as with the theme.
 - **Your own home server** — connect the app to the small server in
   [`server/`](server) and it keeps a copy of every item and photo there, sent
@@ -314,13 +325,12 @@ earlier of the two dates, unless that date has passed: then it goes, and the app
 asks for the new one.
 
 On a card, minus and plus move the open unit by 10% for an item counted in %.
-Hold plus to add a whole new one. The item's page has "Bought more" for any
-amount.
+Hold plus to add a whole new one. An item's **Bought** takes any amount.
 
 ### When something goes on the shopping list
 
-Turn on "When it's running low" for things you always buy again, then say how
-low. "Down to" counts the open one too. For an item counted in %, you can also
+Turn on "Buy when low" in an item's form, under More, for things you always buy
+again, then say how low. "Down to" counts the open one too. For an item counted in %, you can also
 watch the open one, say at 20%, and choose whether it goes on the list when both
 are true or when either is. Running out always puts it on the list. An
 item you haven't set this for goes on when it runs out, or, if it's counted in %,
@@ -331,7 +341,7 @@ is still low: that one has been dealt with. The next open one counts again.
 
 The X on the list takes something off for this trip, and it comes back the next
 time it's low after you've bought more. To stop an item coming back at all, turn
-"When it's running low" off on its page.
+"Buy when low" off in its form.
 
 ## Project structure
 
@@ -342,7 +352,8 @@ src/
                         server, Your categories, Add, Edit, Item detail, and
                         the page for unreadable data
   components/           the shared building blocks (ui.js), Text in the app's
-                        font (Text.js), the item form, item cards, category
+                        font (Text.js), the item form, item cards, what a
+                        tapped card opens (ItemPanel.js, LevelBar.js), category
                         grid, stepper, search bar, toast, expiry pill, the
                         phone's quick-add box (QuickAddSheet.js), the expiry
                         dates after a shop (DatesSheet.js), the

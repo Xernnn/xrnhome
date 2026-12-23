@@ -193,6 +193,8 @@ export function InventoryProvider({ children }) {
       wanted: !!itemData.wanted || quantity <= 0,
       snoozed: false,
       openCovered: false,
+      openedAt: null,
+      keepsOpenDays: itemData.keepsOpenDays || null,
       ...cleanRestockRule(itemData),
       note: itemData.note ?? "",
       createdAt: now,
@@ -227,10 +229,25 @@ export function InventoryProvider({ children }) {
     []
   );
 
-  const stepItem = useCallback((id, dir) => {
+  // `whole`: a % item goes by whole units too.
+  const stepItem = useCallback((id, dir, { whole = false } = {}) => {
     dispatch({
       type: ACTIONS.STEP_ITEM,
-      payload: { id, dir, now: new Date().toISOString() },
+      payload: { id, dir, whole, now: new Date().toISOString() },
+    });
+  }, []);
+
+  const setLevel = useCallback((id, percent) => {
+    dispatch({
+      type: ACTIONS.SET_LEVEL,
+      payload: { id, percent, now: new Date().toISOString() },
+    });
+  }, []);
+
+  const setCount = useCallback((id, quantity) => {
+    dispatch({
+      type: ACTIONS.SET_COUNT,
+      payload: { id, quantity, now: new Date().toISOString() },
     });
   }, []);
 
@@ -386,6 +403,8 @@ export function InventoryProvider({ children }) {
       addItem,
       updateItem,
       stepItem,
+      setLevel,
+      setCount,
       buyItem,
       toggleOnList,
       mergeItems,
@@ -411,6 +430,8 @@ export function InventoryProvider({ children }) {
       addItem,
       updateItem,
       stepItem,
+      setLevel,
+      setCount,
       buyItem,
       toggleOnList,
       mergeItems,

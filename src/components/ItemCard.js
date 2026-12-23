@@ -95,6 +95,13 @@ function ItemCard({ item, width, onOpen, onStep, onBuy }) {
             <ExpiryPill item={item} />
           </View>
         ) : null}
+        {tracking ? (
+          <View style={[styles.level, { backgroundColor: mixHex(color, colors.surface, 0.3) }]}>
+            <View
+              style={[styles.levelFill, { width: `${item.openedPercent}%`, backgroundColor: color }]}
+            />
+          </View>
+        ) : null}
       </View>
       <Text style={styles.name} numberOfLines={2} maxFontSizeMultiplier={1.2}>
         {item.name}
@@ -231,6 +238,19 @@ const createStyles = (colors) =>
       right: 6,
       borderRadius: RADIUS.pill,
       backgroundColor: colors.surface,
+    },
+    // How much is left of the open one, along the foot of its picture.
+    level: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: 4,
+    },
+    levelFill: {
+      height: 4,
+      borderTopRightRadius: 2,
+      borderBottomRightRadius: 2,
     },
     name: {
       height: 34,

@@ -84,6 +84,8 @@ jest.mock("../src/context/InventoryContext", () => ({
     getItemById: (id) => mockItems.find((item) => item.id === id),
     updateItem: jest.fn(),
     stepItem: jest.fn(),
+    setLevel: jest.fn(),
+    setCount: jest.fn(),
     buyItem: jest.fn(),
     toggleOnList: jest.fn(),
     addCategory: jest.fn(),
@@ -192,7 +194,7 @@ describe("an item's page", () => {
     expect(photos(renderer)).toHaveLength(0);
     expect(categoryIcons(renderer)).toHaveLength(0);
     expect(saying(renderer, "Soy sauce")).not.toHaveLength(0);
-    expect(saying(renderer, "Spices & Sauces · Food")).not.toHaveLength(0);
+    expect(saying(renderer, "Spices & Sauces")).not.toHaveLength(0);
   });
 
   it("shows the photo with pictures on", async () => {

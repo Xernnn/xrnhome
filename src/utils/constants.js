@@ -391,11 +391,60 @@ const startOfDay = (date) => {
   return d;
 };
 
-export const daysUntilExpiry = (item) => {
-  if (!item || !item.expiryDate) {
+// How long something keeps once it's open: at least a day, at most a year. The
+// first time, a few days are offered.
+export const MAX_OPEN_DAYS = 365;
+export const FIRST_OPEN_DAYS = 5;
+
+// The day the open one should be used by, or null: nothing is open, or nobody
+// said how long it keeps.
+export const openUseBy = (item) => {
+  if (!item || !item.openedAt || !(item.keepsOpenDays > 0) || !(item.quantity > 0)) {
     return null;
   }
-  const expiry = new Date(item.expiryDate);
+  const day = new Date(item.openedAt);
+  if (Number.isNaN(day.getTime())) {
+    return null;
+  }
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate() + item.keepsOpenDays,
+    12
+  ).toISOString();
+};
+
+// The date that counts: the printed one, or the open one's when that's sooner.
+export const useByDate = (item) => {
+  const open = openUseBy(item);
+  const printed = (item && item.expiryDate) || null;
+  if (!open || !printed) {
+    return open || printed;
+  }
+  return new Date(open) < new Date(printed) ? open : printed;
+};
+
+// "Opened today", "Opened yesterday", "Open 3 days".
+export const openedText = (item) => {
+  if (!item || !item.openedAt) {
+    return "";
+  }
+  const days = Math.max(
+    0,
+    Math.round((startOfDay(new Date()) - startOfDay(item.openedAt)) / (1000 * 60 * 60 * 24))
+  );
+  if (days === 0) {
+    return "Opened today";
+  }
+  return days === 1 ? "Opened yesterday" : `Open ${days} days`;
+};
+
+export const daysUntilExpiry = (item) => {
+  const date = useByDate(item);
+  if (!date) {
+    return null;
+  }
+  const expiry = new Date(date);
   if (Number.isNaN(expiry.getTime())) {
     return null;
   }
@@ -456,6 +505,18 @@ export const getExpiryShortLabel = (item) => {
     return "Today";
   }
   return `${days}d`;
+};
+
+// "29 Dec", with the year only when it isn't this one.
+export const shortDate = (iso, now = new Date()) => {
+  const day = new Date(iso);
+  return Number.isNaN(day.getTime())
+    ? ""
+    : day.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        ...(day.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+      });
 };
 
 export const formatExpiryDate = (iso) => {
