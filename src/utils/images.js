@@ -103,13 +103,10 @@ const WEB_EXTENSIONS = {
   "image/gif": "gif",
 };
 
-// Sends a picked image to the home server and returns where it now lives. Throws
+// Sends an image to the home server and returns where it now lives. Throws
 // when that fails, so the form stays open with the photo instead of saving an
 // item whose photo exists only in this tab.
-const uploadFromBrowser = async (uri) => {
-  const source = await redrawn(uri);
-  const picked = await fetch(source);
-  const blob = await picked.blob();
+const uploadFromBrowser = async (blob) => {
   const name = newPhotoName(WEB_EXTENSIONS[blob.type] || "jpg");
   const res = await fetch(`${IMAGE_DIR}${name}`, {
     method: "PUT",
@@ -134,7 +131,9 @@ export const persistImage = async (uri) => {
     return uri;
   }
   if (IN_BROWSER) {
-    return syncAvailable ? uploadFromBrowser(uri) : uri;
+    return syncAvailable
+      ? uploadFromBrowser(await (await fetch(await redrawn(uri))).blob())
+      : uri;
   }
   try {
     await ensureDir();
@@ -149,6 +148,34 @@ export const persistImage = async (uri) => {
     console.error("Failed to persist image:", e);
     throw new Error("The photo couldn't be saved.");
   }
+};
+
+// A second file of a photo that is ours already, for a copy of its item: with one
+// file between them, deleting either item, or giving it another photo, would take
+// the other's. Null when the photo is gone, and throws like persistImage.
+export const copyImage = async (uri) => {
+  if (!isPersistedImage(uri)) {
+    return persistImage(uri);
+  }
+  if (IN_BROWSER) {
+    const kept = await fetch(uri);
+    if (kept.status === 404) {
+      return null;
+    }
+    if (!kept.ok) {
+      throw new Error(`The home server didn't give the photo (${kept.status}).`);
+    }
+    return uploadFromBrowser(await kept.blob());
+  }
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists) {
+    return null;
+  }
+  await ensureDir();
+  const [, ext = "jpg"] = /\.([A-Za-z0-9]{1,4})$/.exec(uri) || [];
+  const dest = `${IMAGE_DIR}${newPhotoName(ext)}`;
+  await FileSystem.copyAsync({ from: uri, to: dest });
+  return dest;
 };
 
 // A name from the server's copy is untrusted: it becomes a path on this phone.

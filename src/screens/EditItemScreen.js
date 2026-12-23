@@ -110,6 +110,7 @@ export default function EditItemScreen({ navigation, route }) {
       navigation={navigation}
       onSave={save}
       onCancel={() => navigation.goBack()}
+      onCopy={() => navigation.replace("AddItem", { copyOf: itemId })}
       onDelete={remove}
       startMore={!!more}
     />

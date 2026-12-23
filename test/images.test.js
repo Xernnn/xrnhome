@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as ImageManipulator from "expo-image-manipulator";
 
 import {
+  copyImage,
   deleteImage,
   importedImageUri,
   isPersistedImage,
@@ -219,5 +220,29 @@ describe("the photo folder", () => {
       `${dir}gone.jpg`,
       `${dir}gone.jpg.part`,
     ]);
+  });
+});
+
+describe("the photo of a copied item", () => {
+  beforeEach(() => FileSystem.copyAsync.mockReset());
+
+  it("is a file of its own, as good as the first", async () => {
+    const uri = "file:///docs/xrnhome_images/shampoo.png";
+    const copy = await copyImage(uri);
+    expect(copy).not.toBe(uri);
+    expect(copy).toMatch(/^file:\/\/\/docs\/xrnhome_images\/[^/]+\.png$/);
+    expect(isPersistedImage(copy)).toBe(true);
+    expect(FileSystem.copyAsync).toHaveBeenCalledWith({ from: uri, to: copy });
+    expect(ImageManipulator.manipulateAsync).not.toHaveBeenCalled();
+  });
+
+  it("is left out when the first has gone", async () => {
+    FileSystem.getInfoAsync.mockResolvedValueOnce({ exists: false });
+    expect(await copyImage("file:///docs/xrnhome_images/shampoo.jpg")).toBeNull();
+    expect(FileSystem.copyAsync).not.toHaveBeenCalled();
+  });
+
+  it("is nothing for an item without one", async () => {
+    expect(await copyImage(null)).toBeNull();
   });
 });

@@ -46,6 +46,9 @@ Import data.
   count with − and + (tap the number to type it), and buttons for bought, to buy
   and opened. Pull it down to put it away. The pencil opens the form, where only
   the name, category, count and date show until you unfold **More**.
+- **Copy an item** — a second size of the same shampoo: **Copy item**, at the end
+  of its form, starts a new one with its photo, category, unit and buying rule.
+  The name is there to change.
 - **Count part-used items** — for things like a bottle of oil, track how much of
   the open one is left instead of pretending it is full or empty: drag its bar to
   what's left, or press **Finished**.
