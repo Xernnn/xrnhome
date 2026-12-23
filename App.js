@@ -197,12 +197,14 @@ export function RootNavigation() {
   };
   // The shopping list in front: a form with changes asks first, as Back does. Or the
   // form for a new item, unless a form is being filled in already.
-  const openPlace = (place) => {
+  const openPlace = (place, text) => {
     if (!navigation.isReady()) {
       return;
     }
     if (place === "shopping") {
-      navigation.dispatch(StackActions.popTo("Tabs", { screen: "Shopping" }));
+      navigation.dispatch(
+        StackActions.popTo("Tabs", { screen: "Shopping", params: text ? { text } : undefined })
+      );
     } else if (!navigation.getRootState().routes.some((route) => FORMS.includes(route.name))) {
       navigation.dispatch(StackActions.popToTop());
       navigation.dispatch(StackActions.push("AddItem"));

@@ -1,6 +1,7 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
+  Platform,
   View,
   ScrollView,
   TouchableOpacity,
@@ -26,7 +27,7 @@ import { Stepper } from "../components/QuantityControl";
 import DatesSheet from "../components/DatesSheet";
 import { haptics } from "../utils/haptics";
 import { lastBought, listLine, takeOffList, untickChanges } from "../utils/inventoryLogic";
-import { listOffers } from "../utils/quickAdd";
+import { linesOf, listOffers } from "../utils/quickAdd";
 import { loadCart, saveCart } from "../utils/storage";
 import {
   DEFAULT_ROOM,
@@ -42,6 +43,7 @@ import {
   isOnBuyList,
   isPreviouslyHad,
   isStillStocked,
+  itemCount,
   needsExpiryDate,
   normalizeName,
   stockText,
@@ -74,7 +76,7 @@ const inSections = (list) =>
     }))
   ).filter((section) => section.items.length > 0);
 
-export default function ShoppingScreen({ navigation }) {
+export default function ShoppingScreen({ navigation, route }) {
   const { items, addItem, updateItem, deleteItem, showNotice, undo, clearUndo } =
     useInventory();
   const { colors } = useTheme();
@@ -84,6 +86,9 @@ export default function ShoppingScreen({ navigation }) {
   const [newRoom, setNewRoom] = useState(DEFAULT_ROOM);
   const [addFocused, setAddFocused] = useState(false);
   const nameRef = useRef(null);
+  // The names in a text pasted into the box or shared to the app, one to a line:
+  // shown under the box until they're added or left out.
+  const [lines, setLines] = useState([]);
   // Items ticked off this trip: id -> { count, before }. They stay on screen,
   // ticked, so a wrong tap can be undone and more can be added. Saved, so the
   // trip survives the app being killed halfway round the shop.
@@ -157,27 +162,83 @@ export default function ShoppingScreen({ navigation }) {
     [sections]
   );
 
+  // A list becomes lines to look over; a single name is only typed.
+  const takeText = (text) => {
+    const names = linesOf(text, items);
+    if (names.length > 1) {
+      setLines((prev) => linesOf([...prev, ...names].join("\n"), items));
+    }
+    setNewName(names.length === 1 ? names[0] : "");
+  };
+  const latestTake = useRef(takeText);
+  latestTake.current = takeText;
+
+  // On the phone a pasted line break stays in the box's text. A browser's box drops
+  // them all, so there the paste itself is read.
+  const changeName = (text) => (/[\r\n]/.test(text) ? takeText(text) : setNewName(text));
+  useEffect(() => {
+    const box = Platform.OS === "web" ? nameRef.current : null;
+    const onPaste = (event) => {
+      const text = event.clipboardData?.getData("text/plain") || "";
+      if (linesOf(text).length > 1) {
+        event.preventDefault();
+        latestTake.current(text);
+      }
+    };
+    box?.addEventListener?.("paste", onPaste);
+    return () => box?.removeEventListener?.("paste", onPaste);
+  }, []);
+
+  const shared = route?.params?.text;
+  useEffect(() => {
+    if (shared) {
+      latestTake.current(shared);
+      // Taken, so the same text can be shared again.
+      navigation.setParams({ text: undefined });
+    }
+  }, [shared, navigation]);
+
   const openDetail = (id) => navigation.navigate("ItemDetail", { itemId: id });
 
+  const itemNamed = (name) => {
+    const key = normalizeName(name);
+    return items.find((item) => normalizeName(item.name) === key);
+  };
+  const addNew = (name) =>
+    addItem({
+      name,
+      room: newRoom,
+      category: "Other",
+      quantity: 0,
+      wanted: true,
+    });
+
+  // What's typed, or the pasted lines while nothing is. A line that's on the list
+  // or in the cart already stays as it is.
   const addToList = () => {
     const name = newName.trim();
     if (!name) {
+      if (lines.length > 0) {
+        lines.forEach((line) => {
+          const known = itemNamed(line);
+          if (!known) {
+            addNew(line);
+          } else if (!isDone(known)) {
+            markWanted(known);
+          }
+        });
+        haptics.light();
+        setLines([]);
+      }
       return;
     }
-    const key = normalizeName(name);
-    const existing = items.find((item) => normalizeName(item.name) === key);
+    const existing = itemNamed(name);
     if (existing && isOnBuyList(existing)) {
       showNotice(`${existing.name} is already on the list`);
     } else if (existing) {
       markWanted(existing);
     } else {
-      addItem({
-        name,
-        room: newRoom,
-        category: "Other",
-        quantity: 0,
-        wanted: true,
-      });
+      addNew(name);
     }
     haptics.light();
     setNewName("");
@@ -286,6 +347,12 @@ export default function ShoppingScreen({ navigation }) {
   // on this trip, is only marked.
   const isDone = (item) => !!inCart[item.id] || isOnBuyList(item);
   const offers = listOffers(items, newName, isDone);
+  const statusOf = (item) =>
+    inCart[item.id] ? "in the cart" : isOnBuyList(item) ? "on the list" : stockText(item);
+  // Set aside while a name is typed, and back once the box is empty.
+  const typing = !!newName.trim();
+  const shownLines = typing ? [] : lines.map((name) => ({ name, item: itemNamed(name) }));
+  const canAdd = typing || lines.length > 0;
   const takeOffer = (item) => {
     putOnList(item);
     setNewName("");
@@ -468,28 +535,31 @@ export default function ShoppingScreen({ navigation }) {
             ref={nameRef}
             style={styles.addInput}
             value={newName}
-            onChangeText={setNewName}
+            onChangeText={changeName}
             onFocus={() => setAddFocused(true)}
             onBlur={() => setAddFocused(false)}
-            placeholder="Add to the list"
+            placeholder={lines.length > 0 ? itemCount(lines.length) : "Add to the list"}
             placeholderTextColor={colors.textSecondary}
             returnKeyType="done"
             onSubmitEditing={addToList}
             submitBehavior="submit"
             accessibilityLabel="Add to the list"
           />
+          {shownLines.length > 0
+            ? renderIconButton("close", "Leave them all out", () => setLines([]))
+            : null}
           <TouchableOpacity
             activeOpacity={0.7}
-            style={[styles.addButton, !newName.trim() && styles.addButtonOff]}
+            style={[styles.addButton, !canAdd && styles.addButtonOff]}
             onPress={addToList}
-            disabled={!newName.trim()}
+            disabled={!canAdd}
             accessibilityRole="button"
             accessibilityLabel="Add to the shopping list"
           >
             <MaterialCommunityIcons name="plus" size={22} color={colors.onAccent} />
           </TouchableOpacity>
         </View>
-        {newName.trim() ? (
+        {typing || shownLines.some(({ item }) => !item) ? (
           <Segmented
             options={ROOM_OPTIONS}
             value={newRoom}
@@ -500,11 +570,7 @@ export default function ShoppingScreen({ navigation }) {
         {offers.length > 0 ? (
           <GroupCard style={styles.offers}>
             {offers.map((item, index) => {
-              const status = inCart[item.id]
-                ? "in the cart"
-                : isOnBuyList(item)
-                ? "on the list"
-                : stockText(item);
+              const status = statusOf(item);
               return (
                 <Fragment key={item.id}>
                   {index > 0 ? <Hairline /> : null}
@@ -532,6 +598,30 @@ export default function ShoppingScreen({ navigation }) {
                 </Fragment>
               );
             })}
+          </GroupCard>
+        ) : null}
+
+        {shownLines.length > 0 ? (
+          <GroupCard style={styles.offers}>
+            {shownLines.map(({ name, item }, index) => (
+              <Fragment key={name}>
+                {index > 0 ? <Hairline /> : null}
+                <View style={styles.offer}>
+                  <Text
+                    style={[styles.offerName, item && isDone(item) && styles.offerDone]}
+                    numberOfLines={1}
+                  >
+                    {item ? item.name : name}
+                  </Text>
+                  <Text style={styles.offerStatus} numberOfLines={1}>
+                    {item ? statusOf(item) : "new"}
+                  </Text>
+                  {renderIconButton("close", `Leave out ${name}`, () =>
+                    setLines((prev) => prev.filter((line) => line !== name))
+                  )}
+                </View>
+              </Fragment>
+            ))}
           </GroupCard>
         ) : null}
 

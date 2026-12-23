@@ -2,7 +2,8 @@
 // phone, #/item/<id> in the laptop version. A link only shows the item's page.
 // On the phone xrnhome://shopping shows the shopping list: a sticker by the door
 // opens it, through xrntool, and so does holding the app's icon, which also has
-// xrnhome://add for a new item (modules/xrn-launcher). None of them changes anything.
+// xrnhome://add for a new item (modules/xrn-launcher). A text shared to the app comes
+// in the link to the list, which offers its lines. None of them changes anything.
 import { useEffect, useRef } from "react";
 import { Linking, Platform } from "react-native";
 
@@ -10,13 +11,28 @@ const PHONE = "xrnhome://item/";
 const PAGE = "#/item/";
 const ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-const PLACE = /^xrnhome:\/\/(shopping|add)\/?(?:\?at=(\d{1,15}))?$/;
+const PLACE = /^xrnhome:\/\/(shopping|add)\/?(?:\?at=(\d{1,15})(?:&text=([^&#]*))?)?$/;
 
-// { place: "shopping" | "add", at } for a link to one of those, or null. `at` is
-// when it was opened, for a link that says (the app icon's menu); null otherwise.
+const decoded = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch (error) {
+    return ""; // a stray %
+  }
+};
+
+// { place: "shopping" | "add", at, text } for a link to one of those, or null. `at`
+// is when it was opened, for a link that says (the app icon's menu, a shared text);
+// null otherwise. `text` is the shared one.
 export const linkedPlace = (address) => {
   const found = typeof address === "string" ? PLACE.exec(address) : null;
-  return found && { place: found[1], at: found[2] ? Number(found[2]) : null };
+  return (
+    found && {
+      place: found[1],
+      at: found[2] ? Number(found[2]) : null,
+      text: decoded(found[3] || ""),
+    }
+  );
 };
 
 // Android starts an app it had stopped with the link it was first opened with. One
@@ -42,7 +58,8 @@ export const linkedItemId = (link) => {
 
 // Calls `follow` with a link's id (null for one that can't be an item's): the link
 // the app was started with, then each one opened while it runs. With no `follow`
-// the links are someone else's. `goTo` is called with the place a link names.
+// the links are someone else's. `goTo` is called with the place a link names
+// and the text shared to it, if one was.
 export function useItemLinks(follow, goTo) {
   const latest = useRef(null);
   latest.current = { follow, goTo };
@@ -55,7 +72,7 @@ export function useItemLinks(follow, goTo) {
       const to = linkedPlace(link);
       if (to) {
         if (isFresh(to)) {
-          latest.current.goTo?.(to.place);
+          latest.current.goTo?.(to.place, to.text);
         }
       } else if (isItemLink(link)) {
         latest.current.follow?.(linkedItemId(link));

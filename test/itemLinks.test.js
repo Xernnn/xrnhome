@@ -49,10 +49,17 @@ function mockPage(name) {
   };
 }
 let mockNavigation; // the page drawn last
+let mockShared; // the text the shopping list was given
 const mockOpen = new Set();
 let mockLeaving = () => {};
 jest.mock("../src/screens/RoomScreen", () => mockPage("room"));
-jest.mock("../src/screens/ShoppingScreen", () => mockPage("shopping"));
+jest.mock("../src/screens/ShoppingScreen", () => {
+  const Page = mockPage("shopping");
+  return function MockShopping(props) {
+    mockShared = props.route?.params?.text;
+    return <Page {...props} />;
+  };
+});
 jest.mock("../src/screens/SettingsScreen", () => mockPage("settings"));
 jest.mock("../src/screens/ItemDetailScreen", () => mockPage("item"));
 jest.mock("../src/screens/EditItemScreen", () => mockPage("edit"));
@@ -191,6 +198,17 @@ describe("on the phone", () => {
   it.each(["xrnhome://shopping/clear", "xrnhome://shopping?clear=1", "xrnhome://shoppings"])("does nothing for %s", async (link) => {
     await start(<RootNavigation />, link);
     expect(front().page).toBe("room food");
+  });
+
+  it("gives a text shared to the app to the shopping list, once", async () => {
+    await start(<RootNavigation />, `xrnhome://shopping?at=${Date.now()}&text=Milk%0AEggs`);
+    expect(front().page).toBe("shopping");
+    expect(mockShared).toBe("Milk\nEggs");
+    await act(async () => front().navigation.setParams({ text: undefined }));
+    await act(async () => opened("xrnhome://shopping"));
+    expect(mockShared).toBeUndefined();
+    await act(async () => opened(`xrnhome://shopping?at=${Date.now()}&text=Milk%0AEggs`));
+    expect(mockShared).toBe("Milk\nEggs");
   });
 
   it("opens a new item from the app icon's menu, over nothing", async () => {

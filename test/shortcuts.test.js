@@ -44,6 +44,24 @@ it("opens links the app follows, through this app's own activity", () => {
   }
 });
 
+it("takes a shared text to the shopping list", () => {
+  const filter = read("AndroidManifest.xml").match(/<intent-filter>[\s\S]*<\/intent-filter>/)[0];
+  expect(all(filter, /android:(?:name|mimeType)="([^"]+)"/g)).toEqual([
+    "android.intent.action.SEND",
+    "android.intent.category.DEFAULT",
+    "text/plain",
+  ]);
+  expect(read("AndroidManifest.xml")).toContain('android:exported="true"');
+  // As android.net.Uri writes it.
+  const text = "Milk\n1. Eggs & ham, 100%";
+  expect(linkedPlace(`xrnhome://shopping?at=1766500000000&text=${encodeURIComponent(text)}`)).toEqual({
+    place: "shopping",
+    at: 1766500000000,
+    text,
+  });
+  expect(linkedPlace("xrnhome://shopping?at=1766500000000&text=%")?.text).toBe("");
+});
+
 it("has a word and a picture for each", () => {
   const strings = read("res/values/strings.xml");
   const label = (name) => new RegExp(`<string name="${name}">([^<]+)<`).exec(strings)?.[1];
