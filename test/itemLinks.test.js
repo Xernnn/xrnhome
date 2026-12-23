@@ -1,6 +1,7 @@
 // Links to one item, which xrnhub's search opens: xrnhome://item/<id> on the phone,
 // #/item/<id> in the laptop version. They show the item's page; an id that isn't here
-// opens the first room.
+// opens the first room. xrnhome://shopping, which a sticker by the door opens
+// (xrntool), shows the shopping list.
 import "react-native-gesture-handler/jestSetup";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
@@ -164,6 +165,33 @@ describe("on the phone", () => {
     expect(front().page).toBe("room food");
   });
 
+  it.each(["xrnhome://shopping", "xrnhome://shopping/"])("opens the shopping list when %s starts the app", async (link) => {
+    await start(<RootNavigation />, link);
+    expect(front().page).toBe("shopping");
+  });
+
+  it("opens the shopping list while the app runs, over nothing", async () => {
+    await start(<RootNavigation />, `xrnhome://item/${OIL}`);
+    await act(async () => opened("xrnhome://shopping"));
+    expect(front().page).toBe("shopping");
+    await act(async () => opened("xrnhome://shopping"));
+    expect(front().page).toBe("shopping");
+  });
+
+  it("asks before the shopping list takes the place of a form with changes", async () => {
+    await start(<RootNavigation />, `xrnhome://item/${OIL}`);
+    await act(async () => front().navigation.navigate("EditItem", { itemId: OIL }));
+    mockLeaving = jest.fn((event) => event.preventDefault());
+    await act(async () => opened("xrnhome://shopping"));
+    expect(mockLeaving).toHaveBeenCalledTimes(1);
+    expect(front().page).toBe(`edit ${OIL}`);
+  });
+
+  it.each(["xrnhome://shopping/clear", "xrnhome://shopping?clear=1", "xrnhome://shoppings"])("does nothing for %s", async (link) => {
+    await start(<RootNavigation />, link);
+    expect(front().page).toBe("room food");
+  });
+
   it("leaves other links alone", async () => {
     await start(<RootNavigation />, "exp://127.0.0.1:8081");
     expect(front().page).toBe("room food");
@@ -245,7 +273,7 @@ describe("in the laptop version", () => {
 });
 
 describe("the phone app's manifest", () => {
-  it("takes links to items, and not from web pages", () => {
+  it("takes links to items and to the shopping list, and not from web pages", () => {
     const { AndroidConfig } = require("expo/config-plugins");
     const { expo } = require("../app.json");
     const manifest = AndroidConfig.IntentFilters.setAndroidIntentFilters(expo, {
@@ -254,6 +282,9 @@ describe("the phone app's manifest", () => {
     const [filter] = manifest.manifest.application[0].activity[0]["intent-filter"];
     expect(filter.action).toEqual([{ $: { "android:name": "android.intent.action.VIEW" } }]);
     expect(filter.category).toEqual([{ $: { "android:name": "android.intent.category.DEFAULT" } }]);
-    expect(filter.data).toEqual([{ $: { "android:scheme": "xrnhome", "android:host": "item" } }]);
+    expect(filter.data).toEqual([
+      { $: { "android:scheme": "xrnhome", "android:host": "item" } },
+      { $: { "android:scheme": "xrnhome", "android:host": "shopping" } },
+    ]);
   });
 });

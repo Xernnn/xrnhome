@@ -30,7 +30,10 @@
         {
           "action": "VIEW",
           "category": ["DEFAULT"],
-          "data": [{ "scheme": "xrnhome", "host": "item" }]
+          "data": [
+            { "scheme": "xrnhome", "host": "item" },
+            { "scheme": "xrnhome", "host": "shopping" }
+          ]
         }
       ],
       "adaptiveIcon": {
