@@ -1,7 +1,7 @@
 // Adding by name alone, as the laptop's box at the top and the phone's quick-add
 // sheet do: type a name, press Enter, type the next. What's typed decides where it
 // goes, the same way in both.
-import { MAX_QUANTITY, normalizeName } from "./constants";
+import { MAX_QUANTITY, foldForSearch, normalizeName } from "./constants";
 
 // Where a typed name goes in `room`. A name it already knows goes to where that
 // item is, unless a category was picked with this name typed (`insisted`). The
@@ -28,12 +28,36 @@ export const quickAddCount = (text) =>
     : Math.min(MAX_QUANTITY, Math.max(0, Math.floor(Number(text)))) || 0;
 
 // What addItem is given. An item topped up keeps its own unit.
-export const quickAddEntry = ({ name, room, target, match, quantity, unit }) => ({
+export const quickAddEntry = ({ name, room, target, match, quantity, unit, expiryDate = null }) => ({
   name: name.trim(),
   room,
   category: target,
   quantity,
   unit: match ? match.unit : unit,
   openedPercent: null,
+  expiryDate,
   recurring: false,
 });
+
+const MAX_OFFERED = 12;
+
+// What the sheet offers under its box: with nothing typed what ran out here, the
+// latest first, since that's what a shop brings back; then whatever in the room
+// has what's typed in its name, unless it's all of the name.
+export const quickAddOffers = (items, room, name) => {
+  const query = foldForSearch(name);
+  const here = items.filter((item) => item.room === room);
+  if (!query) {
+    return here
+      .filter((item) => item.quantity <= 0)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .slice(0, MAX_OFFERED);
+  }
+  return here
+    .filter((item) => {
+      const has = foldForSearch(item.name);
+      return has !== query && has.includes(query);
+    })
+    .sort((a, b) => foldForSearch(a.name).indexOf(query) - foldForSearch(b.name).indexOf(query))
+    .slice(0, MAX_OFFERED);
+};

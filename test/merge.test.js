@@ -308,3 +308,39 @@ describe("a merge arriving in the store", () => {
   });
 });
 
+// openedAt and keepsOpenDays came with 1.9.0. A device still on the version before
+// drops them from everything it saves.
+describe("an open one, with a device that doesn't know about them", () => {
+  const opened = { openedAt: at(0), keepsOpenDays: 4 };
+  const fromBefore = (list) =>
+    prepareItems(
+      list.map(({ openedAt, keepsOpenDays, ...rest }) => JSON.parse(JSON.stringify(rest))),
+      false
+    );
+
+  it("stays open through that device's changes", () => {
+    const base = [item("1", opened)];
+    const theirs = fromBefore([{ ...base[0], note: "top shelf", updatedAt: at(1) }]);
+    expect(mergeCopies(base, base, theirs)[0]).toMatchObject({ ...opened, note: "top shelf" });
+    const mine = [{ ...base[0], quantity: 4, updatedAt: at(2) }];
+    expect(mergeCopies(base, mine, theirs)[0]).toMatchObject({ ...opened, note: "top shelf", quantity: 4 });
+  });
+
+  it("isn't open once that device used the last of it", () => {
+    const base = [item("1", { ...opened, quantity: 1 })];
+    const theirs = fromBefore([{ ...base[0], quantity: 0, updatedAt: at(1) }]);
+    expect(mergeCopies(base, base, theirs)[0]).toMatchObject({ quantity: 0, openedAt: null, keepsOpenDays: 4 });
+  });
+
+  it("is closed here when this version closed it there", () => {
+    const base = [item("1", opened)];
+    const theirs = viaServer([{ ...base[0], openedAt: null, updatedAt: at(1) }]);
+    expect(mergeCopies(base, base, theirs)[0].openedAt).toBeNull();
+  });
+
+  it("changes nothing about items that never had one", () => {
+    const list = [item("1")];
+    expect("openedAt" in list[0]).toBe(false);
+    expect(sameItems(mergeCopies(list, list, fromBefore(list)), list)).toBe(true);
+  });
+});

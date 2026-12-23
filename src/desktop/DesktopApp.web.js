@@ -217,6 +217,7 @@ export default function DesktopApp() {
             <PanelScreen
               key={panel.top.key}
               navigation={panel.navigation}
+              page
               route={{ params: panel.top.params }}
             />
           ) : (

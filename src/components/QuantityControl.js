@@ -185,6 +185,8 @@ export default function QuantityControl({
       onPlus={() => change(1)}
       minusDisabled={value <= min}
       plusDisabled={value >= max}
+      minusLabel={`Less, ${label.toLowerCase()}`}
+      plusLabel={`More, ${label.toLowerCase()}`}
     >
       <View style={styles.valueRow}>
         {editable ? (

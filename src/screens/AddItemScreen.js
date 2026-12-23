@@ -12,8 +12,9 @@ export default function AddItemScreen({ navigation, route }) {
     name: route.params?.name || "",
     room: route.params?.room || DEFAULT_ROOM,
     category: route.params?.category || "Other",
-    quantity: 1,
-    unit: QUANTITY_UNITS[0],
+    quantity: route.params?.quantity ?? 1,
+    unit: route.params?.unit || QUANTITY_UNITS[0],
+    expiryDate: route.params?.expiryDate || null,
     openedPercent: null,
     recurring: false,
   };

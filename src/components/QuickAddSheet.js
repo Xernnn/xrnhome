@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,12 +16,14 @@ import {
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 import { Text, TextInput } from "./Text";
-import { TextButton } from "./ui";
+import { ItemThumb, TextButton, ValuePill } from "./ui";
 import { Stepper } from "./QuantityControl";
 import { useInventory } from "../context/InventoryContext";
 import { useTheme } from "../context/ThemeContext";
 import { haptics } from "../utils/haptics";
-import { quickAddEntry, quickAddTarget } from "../utils/quickAdd";
+import { pickDate } from "../utils/datePicker";
+import { lastBought } from "../utils/inventoryLogic";
+import { quickAddEntry, quickAddOffers, quickAddTarget } from "../utils/quickAdd";
 import {
   FIGURES,
   MAX_QUANTITY,
@@ -34,11 +37,15 @@ import {
   getRoomMeta,
   hexToRgba,
   mixHex,
+  shortDate,
 } from "../utils/constants";
+
+// How long after the sheet shows its window has the focus.
+const KEYBOARD_AFTER = 120;
 
 export default function QuickAddSheet({ visible, room, onClose, onMore }) {
   const { items, addItem } = useInventory();
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, pictures } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const roomMeta = getRoomMeta(room);
   const categories = getRoomCategories(room);
@@ -48,6 +55,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
   const [insisted, setInsisted] = useState(false); // picked with this name typed
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState(QUANTITY_UNITS[0]);
+  const [expiryDate, setExpiryDate] = useState(null);
   const [added, setAdded] = useState([]); // this time round, newest first
   const nameRef = useRef(null);
   // The category row scrolls to where the name goes, which can be past the
@@ -61,6 +69,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
       setName("");
       setInsisted(false);
       setQuantity(1);
+      setExpiryDate(null);
       setAdded([]);
     }
   }, [visible]);
@@ -87,13 +96,45 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
     if (!clean) {
       return;
     }
-    addItem(quickAddEntry({ name: clean, room, target, match, quantity, unit }));
+    addItem(quickAddEntry({ name: clean, room, target, match, quantity, unit, expiryDate }));
     haptics.light();
     setAdded((prev) => [{ key: `${Date.now()}:${prev.length}`, name: clean }, ...prev]);
     setName("");
     setInsisted(false);
     setQuantity(1);
+    setExpiryDate(null);
     nameRef.current?.focus();
+  };
+
+  // One it knows: its name in the box, as many as were bought last time.
+  const offers = useMemo(
+    () => (visible ? quickAddOffers(items, room, name) : []),
+    [visible, items, room, name]
+  );
+  const take = (item) => {
+    haptics.selection();
+    setName(item.name);
+    setChosen(item.category);
+    setInsisted(false);
+    setQuantity(lastBought(item));
+    // The box keeps the keyboard, so Enter adds it and the next name can follow.
+    nameRef.current?.focus();
+  };
+
+  // Android gives the keyboard only to a window that already has the focus: a box
+  // focused as it's made (autoFocus) gets the cursor and no keyboard.
+  const openKeyboard = () => {
+    if (Platform.OS !== "web") {
+      setTimeout(() => nameRef.current?.focus(), KEYBOARD_AFTER);
+    }
+  };
+
+  const setDate = () => {
+    pickDate(expiryDate ? new Date(expiryDate) : new Date()).then((picked) => {
+      if (picked) {
+        setExpiryDate(picked.toISOString());
+      }
+    });
   };
 
   const pickCategory = (label) => {
@@ -103,7 +144,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
   };
 
   const more = () => {
-    const params = { room, category: target, name: name.trim() };
+    const params = { room, category: target, name: name.trim(), quantity, unit, expiryDate };
     onClose();
     onMore(params);
   };
@@ -137,6 +178,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
+      onShow={openKeyboard}
     >
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable
@@ -163,7 +205,7 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                 onChangeText={setName}
                 placeholder={`Add to ${roomMeta.label.toLowerCase()}…`}
                 placeholderTextColor={colors.textSecondary}
-                autoFocus
+                autoFocus={Platform.OS === "web"}
                 autoCorrect={false}
                 returnKeyType="done"
                 submitBehavior="submit"
@@ -184,6 +226,37 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                 <MaterialCommunityIcons name="plus" size={22} color={colors.onAccent} />
               </TouchableOpacity>
             </View>
+
+            {offers.length > 0 ? (
+              <>
+                {typed ? null : <Text style={styles.offersTitle}>Ran out</Text>}
+                <ScrollView
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  showsHorizontalScrollIndicator={false}
+                  style={typed ? styles.chipScroll : styles.offersScroll}
+                  contentContainerStyle={styles.chips}
+                >
+                  {offers.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      activeOpacity={0.7}
+                      onPress={() => take(item)}
+                      style={[styles.offer, !pictures && styles.offerPlain]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name}, ${item.category}`}
+                    >
+                      {pictures ? (
+                        <ItemThumb item={item} size={30} radius={9} iconSize={17} />
+                      ) : null}
+                      <Text style={styles.offerText} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
 
             {typed ? (
               <>
@@ -230,7 +303,9 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                   </Stepper>
                   {match ? (
                     <Text style={styles.have} numberOfLines={1}>
-                      {`You have ${countText(match.quantity, match.unit)}`}
+                      {match.quantity > 0
+                        ? `You have ${countText(match.quantity, match.unit)}`
+                        : "None left"}
                     </Text>
                   ) : (
                     <ScrollView
@@ -250,7 +325,15 @@ export default function QuickAddSheet({ visible, room, onClose, onMore }) {
                 </View>
 
                 <View style={styles.moreRow}>
-                  <TextButton label="More…" onPress={more} flush />
+                  <ValuePill
+                    icon="calendar-blank-outline"
+                    label={expiryDate ? shortDate(expiryDate) : "Expiry date"}
+                    onPress={setDate}
+                    accessibilityLabel={
+                      expiryDate ? `Expires ${shortDate(expiryDate)}. Change the date` : "Set the expiry date"
+                    }
+                  />
+                  <TextButton label="All details" onPress={more} flush />
                 </View>
               </>
             ) : null}
@@ -348,6 +431,37 @@ const createStyles = (colors) =>
     addButtonOff: {
       opacity: 0.4,
     },
+    offersTitle: {
+      ...TYPE.bodySmall,
+      marginTop: 16,
+      marginLeft: 4,
+      color: colors.textSecondary,
+    },
+    offersScroll: {
+      marginTop: 8,
+      flexGrow: 0,
+    },
+    offer: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 9,
+      height: 42,
+      paddingLeft: 6,
+      paddingRight: 14,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    offerPlain: {
+      paddingLeft: 14,
+    },
+    offerText: {
+      ...TYPE.bodySmall,
+      maxWidth: 170,
+      fontWeight: "600",
+      color: colors.textPrimary,
+    },
     chipScroll: {
       marginTop: 12,
       flexGrow: 0,
@@ -397,8 +511,9 @@ const createStyles = (colors) =>
     },
     moreRow: {
       flexDirection: "row",
-      justifyContent: "flex-end",
-      marginTop: 6,
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 12,
     },
     addedScroll: {
       marginTop: 10,

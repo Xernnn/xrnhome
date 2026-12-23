@@ -7,7 +7,7 @@ import { Modal } from "react-native";
 
 import { ThemeProvider } from "../src/context/ThemeContext";
 import RoomScreen from "../src/screens/RoomScreen";
-import { quickAddCount, quickAddEntry, quickAddTarget } from "../src/utils/quickAdd";
+import { quickAddCount, quickAddEntry, quickAddTarget, quickAddOffers } from "../src/utils/quickAdd";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock")
@@ -100,8 +100,32 @@ describe("where a typed name goes", () => {
       quantity: 2,
       unit: "bags",
       openedPercent: null,
+      expiryDate: null,
       recurring: false,
     });
+  });
+});
+
+describe("what the sheet offers", () => {
+  const item = (name, quantity, more) => ({ id: name, name, room: "food", quantity, updatedAt: "2026-12-01", ...more });
+  const items = [
+    item("Milk", 0),
+    item("Oat milk", 3),
+    item("Eggs", 0, { updatedAt: "2026-12-20" }),
+    item("Bin bags", 0, { room: "household" }),
+    item("Phở", 1),
+  ];
+  const names = (typed) => quickAddOffers(items, "food", typed).map((offer) => offer.name);
+
+  it("is what ran out in this room before anything's typed, the latest first", () => {
+    expect(names("")).toEqual(["Eggs", "Milk"]);
+  });
+
+  it("is what has the letters typed, but not the item that's named in full", () => {
+    expect(names("mil")).toEqual(["Milk", "Oat milk"]);
+    expect(names("milk")).toEqual(["Oat milk"]);
+    expect(names("ph")).toEqual(["Phở"]);
+    expect(names("tea")).toEqual([]);
   });
 });
 
@@ -143,11 +167,13 @@ describe("the phone's sheet", () => {
       .findAll((node) => ["string", "number"].includes(typeof node.props.children))
       .map((node) => String(node.props.children));
 
-  it("opens from the room's Quick add button", async () => {
+  it("opens from the room's one +", async () => {
     expect(sheet().props.visible).toBe(false);
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     expect(sheet().props.visible).toBe(true);
-    expect(nameBox().props.autoFocus).toBe(true);
+    // Not as it's made, when Android would leave the keyboard down: once it shows.
+    expect(nameBox().props.autoFocus).toBe(false);
+    expect(typeof sheet().props.onShow).toBe("function");
     // Enter adds and keeps the keyboard up for the next name.
     expect(nameBox().props.submitBehavior).toBe("submit");
   });
@@ -155,12 +181,12 @@ describe("the phone's sheet", () => {
   // react-native-web (the laptop version in a narrow window) reads only
   // blurOnSubmit, and blurs the box after Enter unless it is false.
   it("keeps the box focused after Enter in the browser too", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     expect(nameBox().props.blurOnSubmit).toBe(false);
   });
 
   it("adds each name on Enter, empties the box and stays open for the next", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("Milk");
     await enter();
     await type("Eggs");
@@ -175,14 +201,14 @@ describe("the phone's sheet", () => {
   });
 
   it("adds nothing for an empty name", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("   ");
     await enter();
     expect(mockAddItem).not.toHaveBeenCalled();
   });
 
   it("tops up an item it knows, in its category and unit", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("rice");
     expect(texts()).toContain("You have 2 bags");
     await press(sheet(), (p) => p.accessibilityLabel === "One more");
@@ -193,7 +219,7 @@ describe("the phone's sheet", () => {
   });
 
   it("puts a new name in the category and unit picked, and keeps them for the next", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("Yogurt");
     await press(sheet(), (p) => p.accessibilityLabel === "Fridge" && p.accessibilityRole === "radio");
     await press(sheet(), (p) => p.accessibilityLabel === "bottles" && p.accessibilityRole === "radio");
@@ -209,7 +235,7 @@ describe("the phone's sheet", () => {
   // Other comes last, past the screen's edge on a phone: without this the
   // category a new name goes to couldn't be seen.
   it("scrolls the categories to where the name goes, not to one tapped", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("Pho");
     const row = sheet().find((node) => node.props.accessibilityLabel === "Category" && node.instance?.scrollTo);
     const scrollTo = jest.spyOn(row.instance, "scrollTo").mockImplementation(() => {});
@@ -231,22 +257,35 @@ describe("the phone's sheet", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("takes the name and category to the whole form with More", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+  it("takes what was typed and picked to the whole form", async () => {
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await type("Chicken");
     await press(sheet(), (p) => p.accessibilityLabel === "Fridge" && p.accessibilityRole === "radio");
-    await press(sheet(), (p) => p.label === "More…");
+    await press(sheet(), (p) => p.label === "All details");
     expect(navigation.navigate).toHaveBeenCalledWith("AddItem", {
       room: "food",
       category: "Fridge",
       name: "Chicken",
+      quantity: 1,
+      unit: "pcs",
+      expiryDate: null,
     });
     expect(sheet().props.visible).toBe(false);
     expect(mockAddItem).not.toHaveBeenCalled();
   });
 
+  it("puts a known item in the box on a tap, ready for Enter", async () => {
+    await press(renderer.root, (p) => p.label === "Add to Food");
+    await type("ri");
+    await press(sheet(), (p) => p.accessibilityLabel === "Rice, Cupboard");
+    expect(nameBox().props.value).toBe("Rice");
+    expect(texts()).toContain("You have 2 bags");
+    await enter();
+    expect(mockAddItem).toHaveBeenCalledWith(expect.objectContaining({ name: "Rice", category: "Cupboard", unit: "bags" }));
+  });
+
   it("closes on Done", async () => {
-    await press(renderer.root, (p) => p.label === "Quick add");
+    await press(renderer.root, (p) => p.label === "Add to Food");
     await press(sheet(), (p) => p.label === "Done");
     expect(sheet().props.visible).toBe(false);
   });
@@ -261,7 +300,7 @@ it("isn't on the laptop's page, which has its box at the top", async () => {
       </ThemeProvider>
     );
   });
-  expect(renderer.root.findAll((node) => node.props.label === "Quick add")).toHaveLength(0);
+  expect(renderer.root.findAll((node) => node.props.label === "Add to Food")).toHaveLength(0);
   expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
   act(() => renderer.unmount());
 });

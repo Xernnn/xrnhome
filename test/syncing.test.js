@@ -401,6 +401,8 @@ describe("the Edit form", () => {
     expect(app.inventory.items[0].expiryDate).toBe(expiryDate);
 
     // Here only the note changes.
+    const [more] = renderer.root.findAll((node) => node.props.label === "More" && node.props.onPress);
+    await act(async () => more.props.onPress());
     const note = renderer.root.findByProps({ accessibilityLabel: "Note" });
     await act(async () => note.props.onChangeText("top shelf"));
     const [save] = renderer.root.findAll(
@@ -439,6 +441,8 @@ describe("the Edit form of an item a sync took away", () => {
     await wait(31000);
     expect(app.inventory.items.map((item) => item.name)).toEqual(["Bread"]);
 
+    const [more] = renderer.root.findAll((node) => node.props.label === "More" && node.props.onPress);
+    await act(async () => more.props.onPress());
     const note = renderer.root.findByProps({ accessibilityLabel: "Note" });
     await act(async () => note.props.onChangeText("top shelf"));
     const [save] = renderer.root.findAll(

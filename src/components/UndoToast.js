@@ -25,8 +25,9 @@ const ICONS = {
 const ACTIONS = { delete: "Undo", change: "Undo", expiry: "Set date" };
 
 // The one toast: a deletion or a costly step that can be undone, a new expiry
-// date that's needed, or a word about what just happened.
-export default function UndoToast() {
+// date that's needed, or a word about what just happened. `atTop`: over an item's
+// sheet it goes to the top of the screen, clear of what's in the sheet.
+export default function UndoToast({ atTop = false }) {
   const { undo, undoDelete, clearUndo, updateItem } = useInventory();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -91,7 +92,8 @@ export default function UndoToast() {
     <Animated.View
       style={[
         styles.container,
-        { bottom: insets.bottom + 82, opacity, transform: [{ translateY }] },
+        atTop ? { top: insets.top + 10 } : { bottom: insets.bottom + 82 },
+        { opacity, transform: [{ translateY }] },
       ]}
       pointerEvents="box-none"
     >

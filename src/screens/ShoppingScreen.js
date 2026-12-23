@@ -197,6 +197,7 @@ export default function ShoppingScreen({ navigation }) {
           snoozed: !!item.snoozed,
           openCovered: !!item.openCovered,
           expiryDate: item.expiryDate || null,
+          openedAt: item.openedAt || null,
         },
       },
     }));

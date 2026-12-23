@@ -1,5 +1,5 @@
 import "react-native-gesture-handler";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Platform, View, StyleSheet, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -7,7 +7,7 @@ import {
   NavigationContainer,
   DefaultTheme,
   DarkTheme,
-  getFocusedRouteNameFromRoute,
+  StackActions,
   useNavigationContainerRef,
 } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -38,6 +38,7 @@ import WebDialogs, { installWebDialogs } from "./src/components/WebDialogs";
 import DesktopApp from "./src/desktop/DesktopApp";
 import { useItemLinks } from "./src/utils/itemLinks";
 import { formPage } from "./src/utils/webPages";
+import { sheetPage } from "./src/utils/sheetPage";
 import { settingsBadge } from "./src/utils/tabBadge";
 import {
   DESKTOP_WIDTH,
@@ -58,53 +59,7 @@ const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const FORM_PAGE = formPage();
-
-// Every tab is its own stack with the same pushed screens on top of its main one.
-function TabStack({ mainName, mainComponent, mainParams }) {
-  return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen
-        name={mainName}
-        component={mainComponent}
-        initialParams={mainParams}
-      />
-      <Stack.Screen
-        name="ItemDetail"
-        component={ItemDetailScreen}
-        options={FORM_PAGE}
-      />
-      <Stack.Screen name="EditItem" component={EditItemScreen} options={FORM_PAGE} />
-      <Stack.Screen
-        name="AddItem"
-        component={AddItemScreen}
-        // The platform's own modal: the sheet up from the bottom.
-        options={{ ...FORM_PAGE, presentation: "modal", animation: undefined }}
-      />
-    </Stack.Navigator>
-  );
-}
-
-// A named function per room, created once. React Navigation warns about screen
-// components whose function is called "component", as an object key would make it.
-const makeRoomStack = (room) =>
-  function RoomStack() {
-    return (
-      <TabStack
-        mainName={`${room.label}Main`}
-        mainComponent={RoomScreen}
-        mainParams={{ room: room.key }}
-      />
-    );
-  };
-
-const ROOM_STACKS = ROOMS.map((room) => ({
-  room,
-  component: makeRoomStack(room),
-}));
-
-function ShoppingStack() {
-  return <TabStack mainName="ShoppingMain" mainComponent={ShoppingScreen} />;
-}
+const FORMS = ["AddItem", "EditItem"];
 
 function SettingsStack() {
   return (
@@ -115,9 +70,6 @@ function SettingsStack() {
     </Stack.Navigator>
   );
 }
-
-// Full-screen forms have their own Cancel and Save, and need the room.
-const FORM_SCREENS = ["AddItem", "EditItem"];
 
 // In a browser the whole page keeps to a width and sits in the middle.
 const PAGE =
@@ -134,32 +86,109 @@ const TAB_ICONS = {
   Settings: ["cog-outline", "cog"],
 };
 
-export function RootNavigation() {
-  const { colors, isDark } = useTheme();
+// The tabs. What opens over them (an item's sheet, the forms) is in the stack
+// around them (RootNavigation), so it covers the bar too.
+function Tabs() {
+  const { colors } = useTheme();
   const { update, server, status } = useSync();
-  const { problem, items, clearProblem, getItemById } = useInventory();
   // A fixed tab bar height overrides React Navigation's own inset handling, so
   // the system navigation bar's height has to be added back by hand.
   const { bottom } = useSafeAreaInsets();
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        sceneStyle: PAGE,
+        // xrnrule's bar: on the card grey, a pill behind the picked tab's icon.
+        tabBarActiveTintColor: colors.textPrimary,
+        tabBarInactiveTintColor: colors.textSecondary,
+        // No words: a tab's name is only read out.
+        tabBarShowLabel: false,
+        tabBarAccessibilityLabel: route.name,
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: {
+          backgroundColor: colors.tabBar,
+          borderTopColor: colors.border,
+          height: 60 + bottom,
+          // Each tab adds 5 of its own all round.
+          paddingBottom: 5 + bottom,
+          paddingTop: 3,
+        },
+        // The pill has the bar's height; no width, so it and the update dot
+        // are placed from the middle of the tab.
+        tabBarIconStyle: { flex: 1, width: 0 },
+        tabBarIcon: ({ color, focused }) => (
+          <View
+            style={[
+              styles.tabPill,
+              focused && { backgroundColor: colors.surfaceAlt },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={TAB_ICONS[route.name][focused ? 1 : 0]}
+              size={24}
+              color={color}
+            />
+          </View>
+        ),
+      })}
+    >
+      {ROOMS.map((room) => (
+        <Tab.Screen
+          key={room.key}
+          name={room.label}
+          component={RoomScreen}
+          initialParams={{ room: room.key }}
+        />
+      ))}
+      <Tab.Screen name="Shopping" component={ShoppingScreen} />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsStack}
+        options={settingsBadge({ server, status, update }, colors)}
+      />
+    </Tab.Navigator>
+  );
+}
+
+// The toast, above an item's sheet while one is up. Only this draws again as pages
+// come and go.
+function PlacedToast({ navigation }) {
+  const [onSheet, setOnSheet] = useState(false);
+  useEffect(
+    () =>
+      navigation.addListener("state", ({ data: { state } }) =>
+        setOnSheet(state?.routes[state.index]?.name === "ItemDetail")
+      ),
+    [navigation]
+  );
+  return <UndoToast atTop={onSheet} />;
+}
+
+export function RootNavigation() {
+  const { colors, isDark } = useTheme();
+  const { server } = useSync();
+  const { problem, items, clearProblem, getItemById } = useInventory();
   const { width } = useWindowDimensions();
   const onDesktop = Platform.OS === "web" && width >= DESKTOP_WIDTH;
   const navigation = useNavigationContainerRef();
 
-  // A link to an item opens its page over what's open in its room's tab, so Back
-  // leads there; one that isn't here opens the first room.
+  // A link to an item opens its sheet over its room, or over a form that's being
+  // filled in, so Back leads there; one that isn't here opens the first room.
   const openLink = (id) => {
     if (!navigation.isReady()) {
       return; // the damaged list's page is up instead
     }
     const item = id && getItemById(id);
     if (item) {
-      navigation.navigate(getRoomMeta(item.room).label, {
-        screen: "ItemDetail",
-        params: { itemId: item.id },
-        initial: false,
-      });
+      const { routes } = navigation.getRootState();
+      if (!routes.some((route) => FORMS.includes(route.name))) {
+        navigation.dispatch(StackActions.popTo("Tabs", { screen: getRoomMeta(item.room).label }));
+      }
+      navigation.dispatch(StackActions.push("ItemDetail", { itemId: item.id }));
     } else {
-      navigation.navigate(ROOMS[0].label, { screen: `${ROOMS[0].label}Main`, pop: true });
+      navigation.dispatch(StackActions.popTo("Tabs", { screen: ROOMS[0].label }));
     }
     if (Platform.OS === "web") {
       // The same link works again, and a reload doesn't open it.
@@ -206,58 +235,18 @@ export function RootNavigation() {
   return (
     <NavigationContainer ref={navigation} theme={navTheme}>
       <StatusBar style={isDark ? "light" : "dark"} />
-      <Tab.Navigator
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          sceneStyle: PAGE,
-          // xrnrule's bar: on the card grey, a pill behind the picked tab's icon.
-          tabBarActiveTintColor: colors.textPrimary,
-          tabBarInactiveTintColor: colors.textSecondary,
-          // No words: a tab's name is only read out.
-          tabBarShowLabel: false,
-          tabBarAccessibilityLabel: route.name,
-          tabBarHideOnKeyboard: true,
-          tabBarStyle: {
-            backgroundColor: colors.tabBar,
-            borderTopColor: colors.border,
-            height: 60 + bottom,
-            // Each tab adds 5 of its own all round.
-            paddingBottom: 5 + bottom,
-            paddingTop: 3,
-            display: FORM_SCREENS.includes(getFocusedRouteNameFromRoute(route))
-              ? "none"
-              : "flex",
-          },
-          // The pill has the bar's height; no width, so it and the update dot
-          // are placed from the middle of the tab.
-          tabBarIconStyle: { flex: 1, width: 0 },
-          tabBarIcon: ({ color, focused }) => (
-            <View
-              style={[
-                styles.tabPill,
-                focused && { backgroundColor: colors.surfaceAlt },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name={TAB_ICONS[route.name][focused ? 1 : 0]}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
-        })}
-      >
-        {ROOM_STACKS.map(({ room, component }) => (
-          <Tab.Screen key={room.key} name={room.label} component={component} />
-        ))}
-        <Tab.Screen name="Shopping" component={ShoppingStack} />
-        <Tab.Screen
-          name="Settings"
-          component={SettingsStack}
-          options={settingsBadge({ server, status, update }, colors)}
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Tabs" component={Tabs} />
+        <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={sheetPage} />
+        <Stack.Screen name="EditItem" component={EditItemScreen} options={FORM_PAGE} />
+        <Stack.Screen
+          name="AddItem"
+          component={AddItemScreen}
+          // The platform's own modal: the sheet up from the bottom.
+          options={{ ...FORM_PAGE, presentation: "modal", animation: undefined }}
         />
-      </Tab.Navigator>
-      <UndoToast />
+      </Stack.Navigator>
+      <PlacedToast navigation={navigation} />
     </NavigationContainer>
   );
 }

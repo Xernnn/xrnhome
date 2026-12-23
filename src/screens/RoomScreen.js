@@ -120,9 +120,11 @@ export default function RoomScreen({ navigation, route }) {
   const rows = useMemo(() => blobRows(groups, columns), [groups, columns]);
   const shownCount = groups.reduce((sum, group) => sum + group.items.length, 0);
 
-  const openAddItem = useCallback(
-    () => navigation.navigate("AddItem", { room: room.key }),
-    [navigation, room.key]
+  // Adding starts with the quick sheet; the laptop has its box, so there the empty
+  // page's button opens the form.
+  const openAdd = useCallback(
+    () => (quickAdd ? navigation.navigate("AddItem", { room: room.key }) : setQuickOpen(true)),
+    [navigation, room.key, quickAdd]
   );
   // The quick sheet's More: the whole form, with the name and category so far.
   const openFullForm = useCallback(
@@ -245,7 +247,7 @@ export default function RoomScreen({ navigation, route }) {
       icon={room.emptyIcon}
       title={room.emptyTitle}
       actionLabel="Add your first item"
-      onAction={openAddItem}
+      onAction={openAdd}
     />
   );
 
@@ -269,20 +271,12 @@ export default function RoomScreen({ navigation, route }) {
               onPress={toggleSearch}
             />
             {quickAdd ? null : (
-              <>
-                <RoundIconButton
-                  icon="playlist-plus"
-                  label="Quick add"
-                  outlined
-                  onPress={() => setQuickOpen(true)}
-                />
-                <RoundIconButton
-                  icon="plus"
-                  label={`Add to ${room.label}`}
-                  outlined
-                  onPress={openAddItem}
-                />
-              </>
+              <RoundIconButton
+                icon="plus"
+                label={`Add to ${room.label}`}
+                outlined
+                onPress={openAdd}
+              />
             )}
           </>
         }
