@@ -25,11 +25,12 @@ import {
 import { Stepper } from "../components/QuantityControl";
 import DatesSheet from "../components/DatesSheet";
 import { haptics } from "../utils/haptics";
-import { takeOffList, untickChanges } from "../utils/inventoryLogic";
+import { lastBought, takeOffList, untickChanges } from "../utils/inventoryLogic";
 import { loadCart, saveCart } from "../utils/storage";
 import {
   DEFAULT_ROOM,
   FIGURES,
+  MAX_QUANTITY,
   ROOMS,
   SPACING,
   RADIUS,
@@ -184,13 +185,15 @@ export default function ShoppingScreen({ navigation }) {
     setNewName("");
   };
 
+  // As many as last time; the row's stepper corrects it.
   const tick = (item) => {
-    const q = item.quantity + 1;
+    const count = Math.min(lastBought(item), MAX_QUANTITY - item.quantity);
+    const q = item.quantity + count;
     haptics.success();
     setInCart((prev) => ({
       ...prev,
       [item.id]: {
-        count: 1,
+        count,
         before: {
           quantity: item.quantity,
           wanted: !!item.wanted,
@@ -205,7 +208,7 @@ export default function ShoppingScreen({ navigation }) {
       item.id,
       { quantity: q },
       {
-        action: `Bought ${countText(1, item.unit)} (${q} in stock)`,
+        action: `Bought ${countText(count, item.unit)} (${q} in stock)`,
         quantityBefore: item.quantity,
         quantityAfter: q,
       }
@@ -233,7 +236,7 @@ export default function ShoppingScreen({ navigation }) {
 
   const changeCount = (item, delta) => {
     const entry = inCart[item.id];
-    if (!entry) {
+    if (!entry || item.quantity + delta > MAX_QUANTITY) {
       return;
     }
     const count = entry.count + delta;
@@ -254,6 +257,7 @@ export default function ShoppingScreen({ navigation }) {
             : `Put 1 ${unitFor(1, item.unit)} back (${q} in stock)`,
         quantityBefore: item.quantity,
         quantityAfter: q,
+        bought: count,
       }
     );
   };

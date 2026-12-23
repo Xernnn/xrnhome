@@ -836,6 +836,7 @@ const applyChange = (state, index, { changes, historyEntry, now, undoLabel }) =>
         historyEntry.quantityAfter ??
         (changes.quantity != null ? changes.quantity : existing.quantity) ??
         0,
+      ...(historyEntry.bought ? { bought: historyEntry.bought } : {}),
     });
   }
 
@@ -1181,10 +1182,26 @@ export const untickChanges = (item, entry) => {
   };
 };
 
-// How many were bought last time, offered for the next: 1 until it's known.
+// How many were bought last time, offered for the next: 1 until it's known. A
+// tick on the shopping list is one purchase with the lines that correct it, and
+// unticking it leaves the one before. A correction also says how many it comes to
+// (`bought`), since the history is capped and a long one can lose its tick.
 export const lastBought = (item) => {
-  const last = [...(item?.history || [])].reverse().find((entry) => /^Bought /.test(entry.action));
-  const amount = last ? last.quantityAfter - last.quantityBefore : 1;
+  const purchases = [];
+  (item?.history || []).forEach((entry) => {
+    const change = entry.quantityAfter - entry.quantityBefore;
+    const more = /^Bought 1 more /.test(entry.action);
+    if (more || /^Put 1 .* back /.test(entry.action)) {
+      const sofar = purchases.pop() || 0;
+      purchases.push(entry.bought || Math.max(0, sofar + (more ? 1 : -1)));
+    } else if (/^Bought /.test(entry.action)) {
+      purchases.push(change);
+    } else if (entry.action === "Unticked on the shopping list") {
+      const unticked = purchases.lastIndexOf(-change);
+      purchases.splice(unticked === -1 ? purchases.length - 1 : unticked, 1);
+    }
+  });
+  const amount = purchases[purchases.length - 1];
   return Number.isFinite(amount) && amount >= 1 ? amount : 1;
 };
 
