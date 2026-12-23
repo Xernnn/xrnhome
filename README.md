@@ -57,8 +57,9 @@ Import data.
   due within four days is flagged on its card and counted in a banner at the top
   of its tab, whose **Show** narrows the tab to just those. With Expiry reminders
   on in Settings, a notification tells you ahead of the date and again on the
-  day: at 9 in the morning and four days ahead unless you pick another **Time**
-  and **Days ahead** (1 to 7) under the switch. On Android 14 and later it comes
+  day, at 9 in the morning unless you pick another **Time** under the switch.
+  **Expiring soon** in Settings makes the four days 1 to 7, for the cards, the
+  banner and the reminder alike. On Android 14 and later the reminder comes
   at that time sharp once you allow exact alarms: Settings shows **Allow exact
   time** until you do. When you buy more of something that had a date, the app
   asks for the new one, and **Done** on the shopping list lists everything just

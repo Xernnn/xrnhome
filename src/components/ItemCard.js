@@ -3,6 +3,7 @@ import { Image, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text } from "./Text";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
+import { useSoonDays } from "../context/SoonDaysContext";
 import { useTheme } from "../context/ThemeContext";
 import {
   OPENED_STEP,
@@ -47,7 +48,7 @@ function ItemCard({ item, width, onOpen, onStep, onBuy }) {
   const out = item.quantity <= 0;
   const tracking = isTrackingOpened(item) && !out;
   const listed = isOnBuyList(item);
-  const expiring = isExpiringSoon(item);
+  const expiring = isExpiringSoon(item, useSoonDays());
   const showPhoto = !!item.imageUri && failed !== item.imageUri;
   const summary = [
     item.name,

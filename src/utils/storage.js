@@ -19,7 +19,8 @@ const RECOVERED_KEY = "xrnhome_items_recovered";
 const CATEGORIES_KEY = "xrnhome_categories";
 const CART_KEY = "xrnhome_cart";
 const REMINDERS_KEY = "xrnhome_reminders";
-// When they come: { hour, minute, daysAhead }. This phone's own, never synced.
+// When they come: { hour, minute, daysAhead }, the last also the days that count
+// as expiring soon on the pages. This device's own, never synced.
 const REMINDER_TIME_KEY = "xrnhome_reminder_time";
 export const THEME_KEY = "xrnhome_theme_mode";
 // Whether items show their pictures, or only their names: "pictures" or "text".
