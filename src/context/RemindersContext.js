@@ -13,6 +13,7 @@ import React, {
 import { AppState } from "react-native";
 
 import { useInventory } from "./InventoryContext";
+import { SoonDaysContext } from "./SoonDaysContext";
 import { useByDate } from "../utils/constants";
 import { cleanReminderTime, reminderPlan } from "../utils/inventoryLogic";
 import {
@@ -40,7 +41,8 @@ export function RemindersProvider({ children }) {
   const [loaded, setLoaded] = useState(false);
   const scheduled = useRef(null);
   const [exactBlocked, setExactBlocked] = useState(exactRemindersBlocked);
-  // The time they come and how many days ahead: { hour, minute, daysAhead }.
+  // The time they come and how many days ahead: { hour, minute, daysAhead }. The
+  // days also rule what the pages flag, with reminders off and on the laptop too.
   const [time, setTimeState] = useState(() => cleanReminderTime(null));
 
   // Alarms & reminders is a page in the phone's settings: what the owner chose
@@ -136,7 +138,7 @@ export function RemindersProvider({ children }) {
 
   return (
     <RemindersContext.Provider value={value}>
-      {children}
+      <SoonDaysContext.Provider value={time.daysAhead}>{children}</SoonDaysContext.Provider>
     </RemindersContext.Provider>
   );
 }

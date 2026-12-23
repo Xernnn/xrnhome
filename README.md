@@ -46,6 +46,9 @@ Import data.
   count with − and + (tap the number to type it), and buttons for bought, to buy
   and opened. Pull it down to put it away. The pencil opens the form, where only
   the name, category, count and date show until you unfold **More**.
+- **Copy an item** — a second size of the same shampoo: **Copy item**, at the end
+  of its form, starts a new one with its photo, category, unit and buying rule.
+  The name is there to change.
 - **Count part-used items** — for things like a bottle of oil, track how much of
   the open one is left instead of pretending it is full or empty: drag its bar to
   what's left, or press **Finished**.
@@ -57,23 +60,25 @@ Import data.
   due within four days is flagged on its card and counted in a banner at the top
   of its tab, whose **Show** narrows the tab to just those. With Expiry reminders
   on in Settings, a notification tells you ahead of the date and again on the
-  day: at 9 in the morning and four days ahead unless you pick another **Time**
-  and **Days ahead** (1 to 7) under the switch. On Android 14 and later it comes
+  day, at 9 in the morning unless you pick another **Time** under the switch.
+  **Expiring soon** in Settings makes the four days 1 to 7, for the cards, the
+  banner and the reminder alike. On Android 14 and later the reminder comes
   at that time sharp once you allow exact alarms: Settings shows **Allow exact
   time** until you do. When you buy more of something that had a date, the app
   asks for the new one, and **Done** on the shopping list lists everything just
   bought that needs one, each with its date button.
 - **Shopping list** — type anything you need into the box on the Shopping tab,
-  where your own items with those letters come up to tap (accents or not), or
-  flag items you always re-buy so they land under "To buy" when they run low,
-  whichever tab they belong to. You choose what "low" means for each item: down
-  to so many left, the open one down to some %, or either one. Stock that has
-  expired counts as needing replacing too. The list is grouped by category and
-  can be shared as text. In the shop, tick things off as you go: each tick
-  counts as many as you bought last time, and ticked items stay in "In the
-  cart", where you can set how many you bought or untick a mistake. The cart
-  survives the app being closed, until you press Done or a day after you last
-  touched it.
+  where your own items with those letters come up to tap (accents or not), paste
+  a list into it with one thing to a line (or share one to the app on the phone)
+  and add them all at once, or flag items you always re-buy so they land under
+  "To buy" when they run low, whichever tab they belong to. You choose what
+  "low" means for each item: down to so many left, the open one down to some %,
+  or either one. Stock that has expired counts as needing replacing too. The
+  list is grouped by category and can be shared as text, with how many of each
+  ("Milk, 2 bottles"). In the shop, tick things off as you go: each tick counts
+  as many as you bought last time, and ticked items stay in "In the cart", where
+  you can set how many you bought or untick a mistake. The cart survives the app
+  being closed, until you press Done or a day after you last touched it.
 - **Nothing gets lost** — things you finish that aren't on the list wait under
   "Ran out", one tap from going back on it. Deleting, finishing a unit and taking
   something off the list all show an undo button for a few seconds, and a form
@@ -293,6 +298,7 @@ second says "Open in another tab" and takes over when the first one closes.
 `#/item/<id>` in its address opens that item, as `xrnhome://item/<id>` does in the phone
 app; xrnhub's search opens items with them. An id that isn't there opens the first room.
 On the phone, `xrnhome://shopping` opens the shopping list; xrntool's sticker by the door does that.
+Holding the app's icon offers **Shopping** and **New item** (`xrnhome://add`).
 
 In a window at least 1000 pixels wide, the shopping list stays open beside your items
 as a basket, and clicking a card opens that item in its place. Typing the name of something
@@ -379,10 +385,13 @@ assets/                 the tile (icon.svg, icon-16.svg for the smallest sizes),
                         MiSans for Android
 public/                 MiSans and the favicon for the laptop version
 plugins/                withXrnSigning.js, which signs release builds with
-                        your release key
+                        your release key, and withShortcuts.js, which names the
+                        icon's menu in the manifest
 modules/xrn-exact-alarms/
                         the app's own native module: whether Android lets it
                         set exact alarms
+modules/xrn-launcher/   what holding the app's icon offers, and the activity its
+                        links and a shared text come in through
 server/                 the home server and its tests
 scripts/release.mjs     builds the APK or the laptop version and publishes it to
                         the home server; release-guard.js holds its checks

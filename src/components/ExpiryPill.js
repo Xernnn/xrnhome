@@ -3,6 +3,7 @@ import { View, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
+import { useSoonDays } from "../context/SoonDaysContext";
 import { useTheme } from "../context/ThemeContext";
 import {
   getExpiryStatus,
@@ -16,7 +17,7 @@ import {
 // Renders nothing for an item with no date or one that's far off.
 export default function ExpiryPill({ item }) {
   const { colors } = useTheme();
-  const status = getExpiryStatus(item);
+  const status = getExpiryStatus(item, useSoonDays());
   const styles = useMemo(() => createStyles(), []);
 
   if (status !== "expired" && status !== "soon") {

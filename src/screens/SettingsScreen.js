@@ -252,26 +252,15 @@ export default function SettingsScreen({ navigation }) {
             />
           ) : null}
           {reminders.enabled ? (
-            <>
-              <GroupRow
-                icon="clock-outline"
-                title="Time"
-                trailing={
-                  <Text style={styles.count}>{reminderTimeText(reminders.time)}</Text>
-                }
-                onPress={handleReminderTime}
-                accessibilityLabel={`Reminder time, ${reminderTimeText(reminders.time)}`}
-              />
-              <GroupRow
-                icon="calendar-arrow-left"
-                title="Days ahead"
-                trailing={
-                  <Text style={styles.count}>{daysText(reminders.time.daysAhead)}</Text>
-                }
-                onPress={() => setDaysSheet(true)}
-                accessibilityLabel={`Days ahead, ${daysText(reminders.time.daysAhead)}`}
-              />
-            </>
+            <GroupRow
+              icon="clock-outline"
+              title="Time"
+              trailing={
+                <Text style={styles.count}>{reminderTimeText(reminders.time)}</Text>
+              }
+              onPress={handleReminderTime}
+              accessibilityLabel={`Reminder time, ${reminderTimeText(reminders.time)}`}
+            />
           ) : null}
           {reminders.enabled && reminders.exactBlocked ? (
             <GroupRow
@@ -280,8 +269,18 @@ export default function SettingsScreen({ navigation }) {
               onPress={() => reminders.allowExact()}
             />
           ) : null}
+          {/* What the cards and the banner flag, and how far ahead the reminder comes. */}
           <GroupRow
             first={!reminders.supported}
+            icon="calendar-arrow-left"
+            title="Expiring soon"
+            trailing={
+              <Text style={styles.count}>{daysText(reminders.time.daysAhead)}</Text>
+            }
+            onPress={() => setDaysSheet(true)}
+            accessibilityLabel={`Expiring soon, ${daysText(reminders.time.daysAhead)}`}
+          />
+          <GroupRow
             icon="tag-multiple-outline"
             title="Your categories"
             trailing={
@@ -332,22 +331,20 @@ export default function SettingsScreen({ navigation }) {
         </GroupCard>
         <View style={styles.bottomSpacer} />
       </ScrollView>
-      {reminders.supported ? (
-        <ChoiceSheet
-          visible={daysSheet}
-          title="Days ahead"
-          options={REMINDER_DAYS_AHEAD.map((days) => ({
-            label: daysText(days),
-            icon:
-              days === reminders.time?.daysAhead ? "radiobox-marked" : "radiobox-blank",
-            onPress: () => {
-              haptics.selection();
-              reminders.setTime({ daysAhead: days });
-            },
-          }))}
-          onClose={() => setDaysSheet(false)}
-        />
-      ) : null}
+      <ChoiceSheet
+        visible={daysSheet}
+        title="Expiring soon"
+        options={REMINDER_DAYS_AHEAD.map((days) => ({
+          label: daysText(days),
+          icon:
+            days === reminders.time.daysAhead ? "radiobox-marked" : "radiobox-blank",
+          onPress: () => {
+            haptics.selection();
+            reminders.setTime({ daysAhead: days });
+          },
+        }))}
+        onClose={() => setDaysSheet(false)}
+      />
     </SafeAreaView>
   );
 }

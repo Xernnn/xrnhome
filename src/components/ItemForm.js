@@ -2,7 +2,7 @@
 // waits for a name). First the photo beside the name, then one card with what an
 // item always has: its category, how many, and when it expires. More holds the
 // rest (counting in %, how long it keeps open, the shopping list, a note) and says
-// what's set in it while it's closed. On Edit the history and Delete come last.
+// what's set in it while it's closed. On Edit the history, Copy and Delete come last.
 // Leaving with unsaved changes asks first, whichever way the person leaves.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -96,6 +96,7 @@ export default function ItemForm({
   navigation,
   onSave,
   onCancel,
+  onCopy,
   onDelete,
   onOpenExisting,
   startMore = false,
@@ -751,6 +752,14 @@ export default function ItemForm({
             </GroupCard>
           ) : null}
 
+          {mode === "edit" && onCopy ? (
+            <OutlinePill
+              label="Copy item"
+              icon="content-copy"
+              onPress={onCopy}
+              style={styles.copy}
+            />
+          ) : null}
           {mode === "edit" && onDelete ? (
             <OutlinePill
               label="Delete item"
@@ -997,8 +1006,11 @@ const createStyles = (colors) =>
       paddingBottom: 14,
       color: colors.textPrimary,
     },
-    delete: {
+    copy: {
       marginTop: 32,
+    },
+    delete: {
+      marginTop: 12,
     },
     bottomSpacer: {
       height: 40,

@@ -103,8 +103,8 @@ const texts = (node) =>
 it("shows the reminder time and days ahead while reminders are on", async () => {
   const renderer = await open();
   expect(texts(rowsSaying(renderer, "Time")[0])).toEqual(expect.arrayContaining(["Time", "9:00"]));
-  expect(texts(rowsSaying(renderer, "Days ahead")[0])).toEqual(
-    expect.arrayContaining(["Days ahead", "4 days"])
+  expect(texts(rowsSaying(renderer, "Expiring soon")[0])).toEqual(
+    expect.arrayContaining(["Expiring soon", "4 days"])
   );
 });
 
@@ -126,9 +126,9 @@ it("sets the time picked on the clock, and nothing when it's dismissed", async (
 it("offers 1 to 7 days ahead, the one set marked, and sets the one picked", async () => {
   const renderer = await open();
   await act(async () => {
-    rowsSaying(renderer, "Days ahead")[0].props.onPress();
+    rowsSaying(renderer, "Expiring soon")[0].props.onPress();
   });
-  const sheet = renderer.root.find((node) => node.props.title === "Days ahead" && node.props.options);
+  const sheet = renderer.root.find((node) => node.props.title === "Expiring soon" && node.props.options);
   expect(sheet.props.visible).toBe(true);
   expect(sheet.props.options.map((option) => option.label)).toEqual([
     "1 day", "2 days", "3 days", "4 days", "5 days", "6 days", "7 days",
@@ -140,10 +140,10 @@ it("offers 1 to 7 days ahead, the one set marked, and sets the one picked", asyn
   expect(mockReminders.setTime).toHaveBeenCalledWith({ daysAhead: 2 });
 });
 
-it("has no time or days rows while reminders are off", async () => {
+it("has no time row while reminders are off, but still the days the cards go by", async () => {
   mockReminders.enabled = false;
   mockReminders.exactBlocked = false;
   const renderer = await open();
-  expect(rowsSaying(renderer, "Days ahead")).toHaveLength(0);
+  expect(texts(rowsSaying(renderer, "Expiring soon")[0])).toContain("4 days");
   expect(rowsSaying(renderer, "9:00")).toHaveLength(0);
 });

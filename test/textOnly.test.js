@@ -44,7 +44,7 @@ jest.mock("../src/context/SyncContext", () => ({
   }),
 }));
 jest.mock("../src/context/RemindersContext", () => ({
-  useReminders: () => ({ supported: false, enabled: false }),
+  useReminders: () => ({ supported: false, enabled: false, time: { hour: 9, minute: 0, daysAhead: 4 } }),
 }));
 
 // Soy sauce has a photo and is close to its date; Rice has neither.

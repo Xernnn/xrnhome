@@ -251,7 +251,7 @@ export const MAX_HISTORY_ENTRIES = 20;
 export const MAX_QUANTITY = 1000000;
 export const OPENED_STEP = 10;
 export const ALMOST_OUT_PERCENT = 20;
-export const EXPIRING_SOON_DAYS = 4;
+export const EXPIRING_SOON_DAYS = 4; // unless Settings says otherwise
 
 export const getCategoryMeta = (label) =>
   CATEGORIES.find((c) => c.label === label) ||
@@ -455,8 +455,9 @@ export const daysUntilExpiry = (item) => {
   );
 };
 
-// Returns "expired" | "soon" | "fresh" | null.
-export const getExpiryStatus = (item) => {
+// Returns "expired" | "soon" | "fresh" | null. `soonDays` is what the person chose
+// (useSoonDays); it makes no difference to "expired".
+export const getExpiryStatus = (item, soonDays = EXPIRING_SOON_DAYS) => {
   const days = daysUntilExpiry(item);
   if (days === null) {
     return null;
@@ -464,14 +465,14 @@ export const getExpiryStatus = (item) => {
   if (days < 0) {
     return "expired";
   }
-  if (days <= EXPIRING_SOON_DAYS) {
+  if (days <= soonDays) {
     return "soon";
   }
   return "fresh";
 };
 
-export const isExpiringSoon = (item) => {
-  const status = getExpiryStatus(item);
+export const isExpiringSoon = (item, soonDays) => {
+  const status = getExpiryStatus(item, soonDays);
   return status === "expired" || status === "soon";
 };
 

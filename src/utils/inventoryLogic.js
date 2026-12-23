@@ -1205,6 +1205,15 @@ export const lastBought = (item) => {
   return Number.isFinite(amount) && amount >= 1 ? amount : 1;
 };
 
+// An item on the shopping list as it's sent to someone: "Milk, 2 bottles", as many
+// as ticking it here would buy. One piece of something is only its name.
+export const listLine = (item) => {
+  const count = lastBought(item);
+  return count === 1 && item.unit === QUANTITY_UNITS[0]
+    ? item.name
+    : `${item.name}, ${countText(count, item.unit)}`;
+};
+
 // Items that would be one record with `candidate`, for the Edit form to warn
 // about instead of quietly merging on the next launch.
 export const findDuplicate = (items, candidate, ownId) => {

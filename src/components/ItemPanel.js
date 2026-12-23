@@ -12,6 +12,7 @@ import LevelBar from "./LevelBar";
 import { Stepper } from "./QuantityControl";
 import { BarButton, Card, GroupCard, Hairline, ItemThumb, Pop, RoundIconButton, TagButton } from "./ui";
 import { useInventory } from "../context/InventoryContext";
+import { useSoonDays } from "../context/SoonDaysContext";
 import { useTheme } from "../context/ThemeContext";
 import { pickDate } from "../utils/datePicker";
 import { haptics } from "../utils/haptics";
@@ -98,6 +99,7 @@ const selectAll = (box) => {
 export default function ItemPanel({ item, onEdit }) {
   const { updateItem, stepItem, setLevel, setCount, buyItem, toggleOnList } = useInventory();
   const { colors, isDark, pictures } = useTheme();
+  const soonDays = useSoonDays();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [typed, setTyped] = useState(null); // the count while it's typed
@@ -335,9 +337,9 @@ export default function ItemPanel({ item, onEdit }) {
               icon="package-variant"
               title={openedText(item)}
               color={
-                getExpiryStatus(openOnly) === "fresh"
+                getExpiryStatus(openOnly, soonDays) === "fresh"
                   ? undefined
-                  : getExpiryColor(getExpiryStatus(openOnly), colors)
+                  : getExpiryColor(getExpiryStatus(openOnly, soonDays), colors)
               }
               subtitle={openUseBy(item) ? `Use by ${shortDate(openUseBy(item))}` : undefined}
             >
@@ -364,9 +366,9 @@ export default function ItemPanel({ item, onEdit }) {
               color={
                 dateMissing
                   ? colors.warning
-                  : getExpiryStatus(printed) === "fresh" || !item.expiryDate
+                  : getExpiryStatus(printed, soonDays) === "fresh" || !item.expiryDate
                   ? undefined
-                  : getExpiryColor(getExpiryStatus(printed), colors)
+                  : getExpiryColor(getExpiryStatus(printed, soonDays), colors)
               }
               subtitle={item.expiryDate ? shortDate(item.expiryDate) : undefined}
               onPress={setDate}

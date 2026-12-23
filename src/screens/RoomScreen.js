@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 import { useInventory } from "../context/InventoryContext";
+import { useSoonDays } from "../context/SoonDaysContext";
 import { useTheme } from "../context/ThemeContext";
 import SearchBar from "../components/SearchBar";
 import QuickAddSheet from "../components/QuickAddSheet";
@@ -58,6 +59,7 @@ export default function RoomScreen({ navigation, route }) {
   const quickAdd = !!(route.params && route.params.quickAdd);
   const { items, stepItem, buyItem } = useInventory();
   const { colors, isDark, pictures } = useTheme();
+  const soonDays = useSoonDays();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   // What the page was given, which on a laptop is less than the window.
@@ -84,9 +86,9 @@ export default function RoomScreen({ navigation, route }) {
   const expiring = useMemo(
     () =>
       inStock
-        .filter(isExpiringSoon)
+        .filter((item) => isExpiringSoon(item, soonDays))
         .sort((a, b) => daysUntilExpiry(a) - daysUntilExpiry(b)),
-    [inStock]
+    [inStock, soonDays]
   );
   const showingExpiring = expiringOnly && expiring.length > 0 && !searching;
 

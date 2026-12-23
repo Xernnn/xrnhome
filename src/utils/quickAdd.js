@@ -1,7 +1,14 @@
 // Adding by name alone, as the laptop's box at the top and the phone's quick-add
 // sheet do: type a name, press Enter, type the next. What's typed decides where it
 // goes, the same way in both.
-import { MAX_QUANTITY, foldForSearch, normalizeName } from "./constants";
+import {
+  MAX_QUANTITY,
+  QUANTITY_UNITS,
+  ROOMS,
+  foldForSearch,
+  normalizeName,
+  unitFor,
+} from "./constants";
 
 // Where a typed name goes in `room`. A name it already knows goes to where that
 // item is, unless a category was picked with this name typed (`insisted`). The
@@ -80,4 +87,45 @@ export const listOffers = (items, name, isOn) => {
         .sort((a, b) => isOn(a) - isOn(b) || byWhere(query)(a, b))
         .slice(0, MAX_ON_LIST)
     : [];
+};
+
+// A list's marks before a line: a bullet, a number, a box, ticked or not.
+const MARKS = /^(?:[-*+•·‣◦▪–—]\s+|\d{1,3}[.)]\s+)?(?:\[[ xX✓]?\]\s*|[☐☑☒✓✔✅□]\s*)?/;
+// A line drawn between parts of a list, or a bullet with nothing after it.
+const RULE = /^[-–—*+_=•·\s]+$/;
+// ", 2 bottles", as the app's own shared list says how many (listLine).
+const AMOUNT = new RegExp(
+  `, \\d+ (?:${[...new Set(QUANTITY_UNITS.flatMap((u) => [unitFor(1, u), u]))].join("|")})$`
+);
+// More than any shop: a whole page pasted by mistake stays something to look over.
+const MAX_LINES = 100;
+const MAX_NAME = 100;
+
+// The names in a text with one thing to a line, each once: a list pasted into the
+// shopping list's box, or shared to the app. The app's own shared list reads back
+// without its title, headings and amounts; a line that is the whole name of one of
+// `items` stays whole.
+export const linesOf = (text, items = []) => {
+  const known = new Set(items.map((item) => normalizeName(item.name)));
+  const seen = new Set();
+  return String(text || "")
+    .split(/[\r\n\u2028\u2029]+/)
+    .map((line) => line.trim())
+    .filter(
+      (line, index) =>
+        !(index === 0 && normalizeName(line) === "shopping list") &&
+        !RULE.test(line) &&
+        !ROOMS.some((room) => line.startsWith(`${room.label} · `))
+    )
+    .map((line) => {
+      const whole = line.replace(MARKS, "").trim();
+      return (known.has(normalizeName(whole)) ? whole : whole.replace(AMOUNT, ""))
+        .slice(0, MAX_NAME)
+        .trim();
+    })
+    .filter((name) => {
+      const key = normalizeName(name);
+      return key && !seen.has(key) && !!seen.add(key);
+    })
+    .slice(0, MAX_LINES);
 };

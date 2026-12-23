@@ -195,13 +195,22 @@ export function RootNavigation() {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
   };
-  // The shopping list in front. A form with changes asks first, as Back does.
-  const openShopping = () => {
-    if (navigation.isReady()) {
-      navigation.dispatch(StackActions.popTo("Tabs", { screen: "Shopping" }));
+  // The shopping list in front: a form with changes asks first, as Back does. Or the
+  // form for a new item, unless a form is being filled in already.
+  const openPlace = (place, text) => {
+    if (!navigation.isReady()) {
+      return;
+    }
+    if (place === "shopping") {
+      navigation.dispatch(
+        StackActions.popTo("Tabs", { screen: "Shopping", params: text ? { text } : undefined })
+      );
+    } else if (!navigation.getRootState().routes.some((route) => FORMS.includes(route.name))) {
+      navigation.dispatch(StackActions.popToTop());
+      navigation.dispatch(StackActions.push("AddItem"));
     }
   };
-  useItemLinks(onDesktop ? null : openLink, onDesktop ? null : openShopping);
+  useItemLinks(onDesktop ? null : openLink, onDesktop ? null : openPlace);
 
   // A damaged list on a phone with no server to ask: say so, once. With a server,
   // Settings → Home server asks which copy to keep.
