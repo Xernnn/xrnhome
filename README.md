@@ -18,7 +18,7 @@ and update itself from it. Your data goes nowhere else.
 
 | An item | Editing it | When it goes on the list | Settings |
 | :--: | :--: | :--: | :--: |
-| ![An item over the Food tab: two bottles, a bar for the open one, buttons for bought, to buy and opened, then its dates and a note](docs/screenshots/detail-light.png) | ![The item form: photo and name, category, count and unit, expiry date, and the rest folded under More](docs/screenshots/edit-light.png) | ![More, unfolded: buy when low set to 1 left or 20%, track in %, and the days it keeps once open](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, pictures or text only, sync, your categories](docs/screenshots/settings-light.png) |
+| ![An item over the Food tab: two bottles, a bar for the open one, buttons for bought, to buy and opened, then its dates and a note](docs/screenshots/detail-light.png) | ![The item form: photo and name, category, count and unit, expiry date, the rest folded under More, then its history, Copy item and Delete item](docs/screenshots/edit-light.png) | ![More, unfolded: buy when low set to 1 left or 20%, track in %, and the days it keeps once open](docs/screenshots/edit-shopping-light.png) | ![Settings: theme, pictures or text only, sync, how soon counts as expiring, your categories](docs/screenshots/settings-light.png) |
 
 | Text only | Household, text only | An item, text only | Text only, dark |
 | :--: | :--: | :--: | :--: |
