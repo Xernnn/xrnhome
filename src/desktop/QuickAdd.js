@@ -8,6 +8,7 @@ import {
   getRoomMeta,
 } from "../utils/constants";
 import { quickAddCount, quickAddEntry, quickAddTarget } from "../utils/quickAdd";
+import { useUnsaved } from "../utils/unsaved";
 import { Icon } from "./parts";
 
 // Type a name and press Enter: the fastest way in, and the reason to have a
@@ -20,6 +21,7 @@ export default function QuickAdd({ room, nameRef, onMore }) {
   const [insisted, setInsisted] = useState(false); // picked with this name typed
   const [quantity, setQuantity] = useState("1");
   const [unit, setUnit] = useState(QUANTITY_UNITS[0]);
+  useUnsaved(!!name.trim());
 
   const { typed, target, match } = quickAddTarget(items, room, name, chosen, insisted);
 

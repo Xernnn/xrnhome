@@ -42,6 +42,7 @@ import {
   ValuePill,
 } from "./ui";
 import { middayOf, pickDate } from "../utils/datePicker";
+import { useUnsaved } from "../utils/unsaved";
 import {
   MAX_OPEN_DAYS,
   OPENED_STEP,
@@ -177,6 +178,7 @@ export default function ItemForm({
   const dirty = useRef(false);
   dirty.current = current !== started.current;
   const leaving = useRef(false);
+  useUnsaved(dirty.current);
 
   useEffect(
     () =>

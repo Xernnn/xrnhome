@@ -18,6 +18,7 @@ import UndoToast from "../components/UndoToast";
 import { Logo } from "../components/ui";
 import { DEFAULT_ROOM, ROOMS } from "../utils/constants";
 import { useItemLinks } from "../utils/itemLinks";
+import { useUnsaved } from "../utils/unsaved";
 import { Icon } from "./parts";
 import QuickAdd from "./QuickAdd";
 import { useHashRoute, useScreenStack } from "./useScreenStack";
@@ -50,6 +51,7 @@ const themeVars = (colors, isDark) => ({
 
 function SyncLine({ onOpen }) {
   const { available, status, meta, waiting } = useSync();
+  useUnsaved(available && waiting);
   // "Synced 2 min ago" stays true while nothing else on the page changes.
   const [, tick] = useState(0);
   useEffect(() => {

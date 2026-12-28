@@ -18,6 +18,7 @@ import {
   TopBar,
 } from "../components/ui";
 import { RADIUS, ROOMS, SPACING, TYPE, categoryColor, itemCount } from "../utils/constants";
+import { useUnsaved } from "../utils/unsaved";
 
 const ROOM_OPTIONS = ROOMS.map((room) => ({
   value: room.key,
@@ -32,6 +33,7 @@ export default function CategoriesScreen({ navigation }) {
 
   const [room, setRoom] = useState(ROOMS[0].key);
   const [name, setName] = useState("");
+  useUnsaved(!!name.trim());
   const [focused, setFocused] = useState(false);
 
   const add = () => {

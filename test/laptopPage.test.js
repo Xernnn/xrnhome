@@ -1,5 +1,6 @@
-// The laptop version's keys: / searches and n adds, as on the other xrn pages.
-// And its sync line, which has to fit at the top of a narrow window.
+// The laptop version's keys: / searches and n adds, as on the other xrn pages. Its
+// sync line, which has to fit at the top of a narrow window. And what it holds back
+// its window for when that's about to close.
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Platform } from "react-native";
@@ -30,14 +31,16 @@ jest.mock("../src/context/InventoryContext", () => ({
   useInventory: () => ({ items: [], getItemById: () => null }),
 }));
 let mockStatus = { state: "idle" };
+let mockWaiting = false;
 jest.mock("../src/context/SyncContext", () => ({
   ...jest.requireActual("../src/context/SyncContext"),
-  useSync: () => ({ available: true, status: mockStatus, meta: {}, waiting: false }),
+  useSync: () => ({ available: true, status: mockStatus, meta: {}, waiting: mockWaiting }),
 }));
 
 let renderer;
 let focused; // the last element of the page given the keyboard
-let keydown;
+let listeners;
+const keydown = (event) => listeners.keydown.forEach((listener) => listener(event));
 const os = Platform.OS;
 const real = global.window;
 beforeEach(async () => {
@@ -45,10 +48,9 @@ beforeEach(async () => {
   focused = null;
   real.location = { pathname: "/", search: "", hash: "" };
   real.history = { state: null, replaceState: () => {} };
-  real.addEventListener = (type, listener) => {
-    if (type === "keydown") keydown = listener;
-  };
-  real.removeEventListener = () => {};
+  listeners = {};
+  real.addEventListener = (type, listener) => (listeners[type] ||= new Set()).add(listener);
+  real.removeEventListener = (type, listener) => listeners[type]?.delete(listener);
   global.document = { querySelector: () => null };
 });
 afterEach(() => {
@@ -56,6 +58,7 @@ afterEach(() => {
   renderer = null;
   Platform.OS = os;
   mockStatus = { state: "idle" };
+  mockWaiting = false;
   for (const name of ["location", "history", "addEventListener", "removeEventListener"]) delete real[name];
   delete global.document;
 });
@@ -103,4 +106,31 @@ it("says Offline, whole, when the server can't be reached", async () => {
   const line = renderer.root.findByProps({ className: "dk-sync" });
   expect(line.findByType("span").children).toEqual(["Offline"]);
   expect(line.props.title).toBe(message);
+});
+
+// Whether the page would hold its window: what the browser, and xrnhub's window, ask it.
+const heldBack = () => {
+  const event = { preventDefault: jest.fn() };
+  (listeners.beforeunload || []).forEach((listener) => listener(event));
+  return event.preventDefault.mock.calls.length > 0;
+};
+
+it("lets its window close, unless a name stands in the box", async () => {
+  await open();
+  expect(heldBack()).toBe(false);
+  const typeName = (value) =>
+    act(async () => renderer.root.findByProps({ "aria-label": "Item name" }).props.onChange({ target: { value } }));
+  await typeName("Yog");
+  expect(heldBack()).toBe(true);
+  await typeName("");
+  expect(heldBack()).toBe(false);
+});
+
+it("holds its window while the server hasn't got a change", async () => {
+  mockWaiting = true;
+  await open();
+  expect(heldBack()).toBe(true);
+  mockWaiting = false;
+  await act(async () => renderer.update(<ThemeProvider><DesktopApp key="again" /></ThemeProvider>));
+  expect(heldBack()).toBe(false);
 });
