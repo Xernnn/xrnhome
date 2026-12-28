@@ -150,10 +150,21 @@ export const snapshot = (items, categories) => ({
   items: forServer(items),
 });
 
+// The last fingerprint of each list. A list is never changed in place, so the
+// same one has the same fingerprint.
+const hashes = new WeakMap();
+
 // A short fingerprint of what would be sent (FNV-1a over the JSON). The order of
 // the list and of an item's fields don't count: two devices that hold the same
-// items would otherwise each keep sending them to the other.
+// items would otherwise each keep sending them to the other. It's asked for at
+// every look at the server, and goes over every character of the inventory, so
+// it's only worked out again for another list.
 export const itemsHash = (items, categories) => {
+  const own = JSON.stringify(categoryList(categories));
+  const known = hashes.get(items);
+  if (known && known.own === own) {
+    return known.hash;
+  }
   const byId = (a, b) => String(a.id).localeCompare(String(b.id));
   const text = JSON.stringify(
     canonical([[...forServer(items)].sort(byId), categoryList(categories)])
@@ -163,7 +174,9 @@ export const itemsHash = (items, categories) => {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return `${text.length}-${(h >>> 0).toString(16)}`;
+  const hash = `${text.length}-${(h >>> 0).toString(16)}`;
+  hashes.set(items, { own, hash });
+  return hash;
 };
 
 async function uploadPhotos(server, items) {

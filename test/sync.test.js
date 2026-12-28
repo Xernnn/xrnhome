@@ -98,6 +98,29 @@ describe("what goes to the server", () => {
       itemsHash([], [{ label: "Baby", room: "household" }])
     );
   });
+
+  it("isn't worked out again for a list that hasn't changed", () => {
+    let reads = 0;
+    const list = [
+      {
+        id: "1",
+        imageUri: null,
+        get name() {
+          reads += 1;
+          return "Rice";
+        },
+      },
+    ];
+    const baby = [{ label: "Baby", room: "household" }];
+    const first = itemsHash(list, []);
+    expect(itemsHash(list, [])).toBe(first);
+    expect(reads).toBe(1);
+    const withBaby = itemsHash(list, baby);
+    expect(withBaby).not.toBe(first);
+    expect(itemsHash([{ id: "1", imageUri: null, name: "Pasta" }], [])).not.toBe(first);
+    // The fingerprint older versions saved, or every device would send once more.
+    expect(first).toBe("44-ab245250");
+  });
 });
 
 describe("sending the items", () => {
