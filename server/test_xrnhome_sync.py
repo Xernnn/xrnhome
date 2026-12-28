@@ -674,6 +674,16 @@ class SyncServerTest(unittest.TestCase):
             os.utime(os.path.join(folder, name), (old, old))
         return folder
 
+    def test_the_sweep_is_once_a_day_however_many_writes_there_are(self):
+        self.call("PUT", "/photos/a.jpg", b"jpeg", raw=True)
+        read, reads, now = srv.read_doc, [], [1000.0]
+        with unittest.mock.patch.object(srv, "read_doc", lambda path: reads.append(path) or read(path)), \
+                unittest.mock.patch.object(srv.time, "monotonic", lambda: now[0]):
+            for hour, sweeps in ((0, 1), (1, 1), (23, 1), (24, 2)):
+                now[0] = 1000.0 + hour * 3600
+                srv.prune_photos("alex")
+                self.assertEqual(sweeps, len(reads), f"{hour} h")
+
     def test_the_sweep_reads_the_kept_copies_without_holding_up_the_others(self):
         # It parsed state.json and up to 80 kept copies under the lock every read and write waits
         # for, so on the phone a sweep held up every other request meanwhile.
