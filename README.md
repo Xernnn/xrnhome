@@ -247,7 +247,8 @@ user name and password; the password box also takes a device login (`xrndev_…`
 which is sent as that device's own. The app only takes an `https://` address.
 
 A wrong password is answered after two seconds, and ten different wrong logins
-from one address within 15 minutes shut that address out until they age out.
+from one address within 15 minutes shut that address out until they age out,
+but for the devices already signed in there.
 The same wrong password sent again, by a device still holding an old one, counts
 once. `GET /health` answers `ok` without a login, for monitoring.
 
