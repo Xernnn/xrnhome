@@ -1,24 +1,26 @@
 // New builds of the app from the home server, as xrnrule gets its own: the
 // release script (scripts/release.mjs) puts an APK and app.json under
 // /update/, the app sees a higher build number there, downloads the APK and
-// hands it to Android's installer once its SHA-256 is the one app.json gives.
-// Android only takes it if it carries the same signature as the installed app.
+// hands it to Android's installer once its SHA-256 is the one app.json gives
+// and the phone says it is this app, that build and signed with this app's key
+// (modules/xrn-updates).
 import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
-import { File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Network from "expo-network";
 
 import { ServerError, authHeaders, call, errorFrom, failureText } from "./homeServer";
-import { createSha256 } from "./sha256";
+import updater from "../../modules/xrn-updates";
 
 const UPDATE_DIR = FileSystem.cacheDirectory
   ? `${FileSystem.cacheDirectory}update/`
   : null;
 const APK_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.apk$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-const HASH_CHUNK = 1 << 20;
+// { sha256, message }: the last release that failed its checks, and how.
+const REFUSED_KEY = "xrnhome_update_refused";
 
 // An APK only means something to Android.
 export const updatesSupported = Platform.OS === "android";
@@ -57,47 +59,37 @@ export async function fetchRelease(server) {
   return info;
 }
 
-// The file's SHA-256, read a megabyte at a time with a pause between, so the
-// screen keeps moving through the tens of megabytes of an APK.
-export async function fileSha256(path) {
-  const handle = new File(path).open();
+// What a release was turned down for, or null: one that failed its checks isn't
+// downloaded again until the person asks, or every look for updates would fetch
+// tens of megabytes to refuse them.
+export async function refusedBefore(info) {
   try {
-    const hash = createSha256();
-    for (;;) {
-      const bytes = await handle.readBytes(HASH_CHUNK);
-      if (!bytes.length) {
-        break;
-      }
-      hash.update(bytes);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    return hash.hex();
-  } finally {
-    handle.close();
+    const note = JSON.parse(await AsyncStorage.getItem(REFUSED_KEY));
+    return note?.sha256 === info.sha256 ? note.message : null;
+  } catch (error) {
+    return null;
   }
 }
 
-// Downloads the release's APK (or finds it already downloaded) and checks it is
-// the one app.json names, by its SHA-256: MD5, which this went by, lets a file
-// be made to match another's. Returns the file.
+// Why the file mustn't go to Android's installer, or null when it may: it has to be
+// the APK app.json names, by its SHA-256, and what Android reads in it has to be
+// this app, that build and the installed app's key. The server's word alone isn't
+// enough: any file put there with an app.json to match was offered as this app's
+// update, and Android installs another app beside this one without a word about it.
+const problemWith = async (file, info) =>
+  (await updater.sha256(file).catch(() => null)) === info.sha256
+    ? updater.refusal(file, info.versionCode)
+    : "The download came out wrong. Try again.";
+
+// Downloads the release's APK (or finds it already downloaded) and checks it.
+// Returns the file.
 export async function downloadRelease(server, info, onProgress) {
-  if (!UPDATE_DIR) {
+  if (!UPDATE_DIR || !updater) {
     throw new Error("Updates only work in the phone app.");
   }
   await FileSystem.makeDirectoryAsync(UPDATE_DIR, { intermediates: true }).catch(() => {});
   const file = `${UPDATE_DIR}${info.apk}`;
-  const matches = async () => {
-    const got = await FileSystem.getInfoAsync(file);
-    if (!got.exists || (Number.isFinite(info.size) && got.size !== info.size)) {
-      return false;
-    }
-    try {
-      return (await fileSha256(file)) === info.sha256;
-    } catch (error) {
-      return false;
-    }
-  };
-  if (await matches()) {
+  if ((await FileSystem.getInfoAsync(file)).exists && !(await problemWith(file, info))) {
     return file;
   }
   // Only this release's APK is worth keeping.
@@ -125,16 +117,27 @@ export async function downloadRelease(server, info, onProgress) {
     await FileSystem.deleteAsync(file, { idempotent: true });
     throw new ServerError(result?.status || 0, failureText(result?.status || 0));
   }
-  if (!(await matches())) {
+  const problem = await problemWith(file, info);
+  if (problem) {
     await FileSystem.deleteAsync(file, { idempotent: true });
-    throw new Error("The download came out wrong. Try again.");
+    await AsyncStorage.setItem(
+      REFUSED_KEY,
+      JSON.stringify({ sha256: info.sha256, message: problem })
+    ).catch(() => {});
+    throw new Error(problem);
   }
+  await AsyncStorage.removeItem(REFUSED_KEY).catch(() => {});
   return file;
 }
 
-// Opens Android's "update this app?" screen for the downloaded APK. The first
-// time, Android asks to allow installs from xrnhome.
-export async function openInstaller(file) {
+// Opens Android's "update this app?" screen for the downloaded APK, checked once
+// more: it may have waited days for the tap. The first time, Android asks to allow
+// installs from xrnhome.
+export async function openInstaller(file, info) {
+  const problem = await problemWith(file, info);
+  if (problem) {
+    throw new Error(problem);
+  }
   const uri = await FileSystem.getContentUriAsync(file);
   await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
     data: uri,

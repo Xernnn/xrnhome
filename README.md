@@ -200,7 +200,8 @@ it to the server over ssh, with an `app.json` that names it. It only runs on
 so bump it in a commit beforehand. The app checks when it opens and every six
 hours, or right away from Settings → Check for updates. On Wi-Fi it downloads a
 new build by itself; on mobile data it waits to be asked. It checks the APK's
-SHA-256 against the one in `app.json`, then asks before opening Android's
+SHA-256 against the one in `app.json`, and that it is this app, that build and
+signed with the installed app's key, then asks before opening Android's
 installer. The script reads `~/.config/xrnhome/release.json`:
 
 ```json
@@ -390,6 +391,7 @@ plugins/                withXrnSigning.js, which signs release builds with
 modules/xrn-exact-alarms/
                         the app's own native module: whether Android lets it
                         set exact alarms
+modules/xrn-updates/    another: what a downloaded update is and who signed it
 modules/xrn-launcher/   what holding the app's icon offers, and the activity its
                         links and a shared text come in through
 server/                 the home server and its tests
