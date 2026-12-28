@@ -174,6 +174,7 @@ failures = {}
 checking = {}  # client address -> how many of its logins are being checked right now
 held = threading.BoundedSemaphore(MAX_HELD)
 pruned = {}  # user -> time.monotonic() of the last photo sweep
+answers = {}  # user -> the StateAnswer their state.json gives as it is now
 devices = None  # DeviceTokens, made on first use: see device_tokens()
 session_key = b""  # signs the laptop version's login cookies; see load_session_key()
 signed_out_lock = threading.Lock()
@@ -838,6 +839,39 @@ def file_stamp(path):
         return None
 
 
+class StateAnswer:
+    """What GET /state says while state.json is one file, kept until it is written again. An open
+    app or page asks every 30 seconds, and to say that nothing had changed the whole file, most of
+    a megabyte, was read and parsed under `lock` each time."""
+
+    def __init__(self, stamp, doc):
+        self.stamp = stamp
+        self.version = str(doc["version"])
+        self.body = json.dumps(doc.get("data") or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        self.packed_body = None
+        writes = ", ".join(f"{v}:{i}" for v, i in doc.get("writes") or [])
+        self.headers = {"ETag": f'"{self.version}"', "X-Updated": doc.get("updated", ""),
+                        **({"X-Writes": writes} if writes else {})}
+
+    def packed(self):
+        """The body gzipped, once however often it is sent."""
+        if self.packed_body is None:
+            self.packed_body = gzip.compress(self.body, 6)
+        return self.packed_body
+
+
+def state_answer(user):
+    """The StateAnswer for the user's copy as the file stands. Any change to the file is seen, also
+    one made by hand (an older copy put back)."""
+    path = user_dir(user, "state.json")
+    with lock:
+        kept = answers.get(user)
+        if kept is None or kept.stamp is None or kept.stamp != file_stamp(path):
+            doc = read_state(user)  # which may put another file there
+            kept = answers[user] = StateAnswer(file_stamp(path), doc)
+    return kept
+
+
 def prune_photos(user, force=False):
     """Deletes the photos that no kept copy names (and that aren't brand new). The copies, up to
     eighty of them, are read without `lock`, which every other read and write of this user's waits
@@ -1036,14 +1070,15 @@ class Handler(BaseHTTPRequestHandler):
             path = path[len(PREFIX):] or "/"
         return path
 
-    def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None, csp=None):
+    def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None, csp=None, packed=None):
+        """[packed]: what gives [body] gzipped, when it is kept that way (StateAnswer)."""
         if isinstance(body, str):
             body = body.encode()
         headers = {"Cache-Control": "no-store", **(headers or {})}
         if len(body) >= GZIP_FROM and ctype.startswith(GZIP_TYPES):
             headers["Vary"] = "Accept-Encoding"
             if "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
-                body = gzip.compress(body, 6)
+                body = packed() if packed else gzip.compress(body, 6)
                 headers["Content-Encoding"] = "gzip"
         self.send_response(code)
         for k, v in {**SECURITY_HEADERS, **({"Content-Security-Policy": csp} if csp else {})}.items():
@@ -1184,15 +1219,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, "not found")
             ctype = PHOTO_TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
             return self.send_file(user_dir(user, "photos", name), ctype, cache=FOREVER)
-        with lock:
-            doc = read_state(user)
-        etag = {"ETag": f'"{doc["version"]}"'}
-        if etag_version(self.headers.get("If-None-Match")) == str(doc["version"]):
-            return self.send(304, headers=etag)
-        body = json.dumps(doc.get("data") or {}, ensure_ascii=False, separators=(",", ":"))
-        writes = ", ".join(f"{v}:{i}" for v, i in doc.get("writes") or [])
-        self.send(200, body, "application/json; charset=utf-8",
-                  {**etag, "X-Updated": doc.get("updated", ""), **({"X-Writes": writes} if writes else {})})
+        state = state_answer(user)
+        if etag_version(self.headers.get("If-None-Match")) == state.version:
+            return self.send(304, headers={"ETag": state.headers["ETag"]})
+        self.send(200, state.body, "application/json; charset=utf-8", state.headers, packed=state.packed)
 
     def send_web(self, path):
         """A file of the laptop version. The page can change under its one name; the rest are

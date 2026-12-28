@@ -68,6 +68,7 @@ class SyncServerTest(unittest.TestCase):
         srv.auth_cache.clear()
         srv.refused.clear()
         srv.pruned.clear()
+        srv.answers.clear()
         srv.session_key = srv.load_session_key()
         self.httpd = srv.Server(("127.0.0.1", 0), srv.Handler)
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -295,6 +296,29 @@ class SyncServerTest(unittest.TestCase):
         for path in ("/fonts/MiSans.woff2", "/photos/a.jpg", "/state", "/photos"):
             status, _, headers = self.call("GET", path, headers=takes)
             self.assertEqual((200, None), (status, headers["Content-Encoding"]), path)
+
+    def test_asking_again_for_a_copy_that_hasnt_changed_reads_no_file(self):
+        self.call("PUT", "/state", snapshot(*[f"Rice {i}" for i in range(100)]), {"If-Match": '"0"'})
+        first = self.call("GET", "/state")
+        reads = []
+        read = srv.read_state
+        with unittest.mock.patch.object(srv, "read_state", lambda user: reads.append(user) or read(user)):
+            for _ in range(5):
+                self.assertEqual(304, self.call("GET", "/state", headers={"If-None-Match": '"1"'})[0])
+            self.assertEqual(first[1], self.call("GET", "/state")[1])
+            self.assertEqual([], reads)
+
+    def test_a_copy_put_back_by_hand_is_what_is_answered(self):
+        """state.json is replaced on the server itself when an older copy is wanted back."""
+        for n, name in enumerate(("Rice", "Pasta")):
+            self.call("PUT", "/state", snapshot(name), {"If-Match": f'"{n}"'})
+        self.assertEqual(304, self.call("GET", "/state", headers={"If-None-Match": '"2"'})[0])
+        folder = os.path.join(self.data, "users", "alex")
+        os.replace(os.path.join(folder, "history", "1.json"), os.path.join(folder, "state.json"))
+        status, body, headers = self.call("GET", "/state", headers={"If-None-Match": '"2"'})
+        self.assertEqual((200, '"1"', "Rice"), (status, headers["ETag"], json.loads(body)["items"][0]["name"]))
+        os.remove(os.path.join(folder, "state.json"))
+        self.assertEqual('"0"', self.call("GET", "/state")[2]["ETag"])
 
     def test_the_state_must_be_a_snapshot(self):
         self.assertEqual(400, self.call("PUT", "/state", [1, 2], {"If-Match": '"0"'})[0])
