@@ -76,6 +76,7 @@ export default function DesktopApp() {
   const [route, go, swap] = useHashRoute();
   const panel = useScreenStack();
   const nameRef = useRef(null);
+  const searchRef = useRef(null);
 
   const room = ROOMS.find((r) => r.key === route.page) || null;
   const onSettings = route.page === "settings";
@@ -128,22 +129,30 @@ export default function DesktopApp() {
   const addWithDetails = useCallback((params) => show(["AddItem", params]), [show]);
   // The box at the top adds things here, so the room's page needs no + of its own.
   const roomRoute = useMemo(
-    () => ({ params: { room: room?.key, quickAdd: true } }),
+    () => ({ params: { room: room?.key, quickAdd: true, searchRef } }),
     [room?.key]
   );
 
+  // Escape closes the panel, / searches and n adds, as on the other xrn pages.
   const panelOpen = !!panel.top;
   useEffect(() => {
     const onKey = (event) => {
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName);
-      if (typing || document.querySelector('[aria-modal="true"]')) {
+      if (
+        typing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.querySelector('[aria-modal="true"]')
+      ) {
         return;
       }
+      const box = { "/": searchRef, n: nameRef }[event.key]?.current;
       if (event.key === "Escape" && panelOpen) {
         navigation.goBack();
-      } else if (event.key === "/" && nameRef.current) {
+      } else if (box) {
         event.preventDefault();
-        nameRef.current.focus();
+        box.focus();
       }
     };
     window.addEventListener("keydown", onKey);
