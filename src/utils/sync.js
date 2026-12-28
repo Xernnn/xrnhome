@@ -17,6 +17,7 @@ import {
   etagVersion,
   failureText,
 } from "./homeServer";
+import { gzip } from "../../modules/xrn-gzip";
 import { canonical } from "./inventoryLogic";
 import { CURRENT_SCHEMA_VERSION, itemsEntry } from "./storage";
 import {
@@ -219,6 +220,27 @@ async function uploadPhotos(server, items) {
   }
 }
 
+// Whether the server last asked takes the list gzipped, which its /state answers
+// say. One from before that says nothing, and would refuse it.
+const takesGzip = new Map(); // by its address
+
+const noteGzip = (server, res) =>
+  takesGzip.set(server.url, /\bgzip\b/i.test(res.headers.get("Accept-Encoding") || ""));
+
+// `text` gzipped, for a server that takes it; null sends it as it is.
+const packedFor = async (server, text) => {
+  if (!takesGzip.get(server.url)) {
+    return null;
+  }
+  try {
+    const packed = await gzip(text);
+    // Nothing but gzip goes out under its name.
+    return packed?.[0] === 0x1f && packed[1] === 0x8b ? packed : null;
+  } catch (error) {
+    return null;
+  }
+};
+
 // Sends this phone's items on top of server copy `base` (null: this phone
 // never synced, which only goes through while the server is empty; "*":
 // replace whatever is there), as write `writeId`, which the server names in the
@@ -229,16 +251,26 @@ export async function pushItems(server, items, base, categories, writeId) {
   if (!server.browser) {
     await uploadPhotos(server, items);
   }
-  const res = await call(server, "/state", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "If-Match": base === "*" ? "*" : `"${base ?? 0}"`,
-      ...(writeId ? { "X-Write-Id": writeId } : {}),
-    },
-    body: JSON.stringify(snapshot(items, categories)),
-    timeoutMs: 60000,
-  });
+  const text = JSON.stringify(snapshot(items, categories));
+  const put = (body, headers) =>
+    call(server, "/state", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "If-Match": base === "*" ? "*" : `"${base ?? 0}"`,
+        ...(writeId ? { "X-Write-Id": writeId } : {}),
+        ...headers,
+      },
+      body,
+      timeoutMs: 60000,
+    });
+  const packed = await packedFor(server, text);
+  let res = packed && (await put(packed, { "Content-Encoding": "gzip" }));
+  // Refused before anything was written: by an older server put back since it was
+  // asked, or for something the plain list is refused for too.
+  if (!res || res.status === 400 || res.status === 415) {
+    res = await put(text);
+  }
   if (res.status === 412) {
     return { conflict: true };
   }
@@ -273,6 +305,7 @@ export async function fetchServerCopy(server, known) {
     timeoutMs: 60000,
     headers: Number.isFinite(known) ? { "If-None-Match": `"${known}"` } : {},
   });
+  noteGzip(server, res);
   if (res.status === 304) {
     return null;
   }
