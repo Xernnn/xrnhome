@@ -1,6 +1,6 @@
 // The home server, seen from the app: whether one is connected, how the last
 // sync went, and whether a newer build is waiting. Changes go up on their own
-// a few seconds after they settle, and right away when the app is put away, and
+// once they settle, and right away when the app is put away, and
 // the other device's come down while the app is open. Updates are looked for
 // when the app opens and every few hours after; one
 // that's found downloads by itself on Wi-Fi and then asks to be installed; on
@@ -62,7 +62,11 @@ import {
   updatesSupported,
 } from "../utils/updates";
 
+// How long the items are still before they go up. A laptop's page is shut at any
+// moment and its connection is free to use; a phone sends the whole list each time,
+// often on mobile data, and has the time to send as it's put away.
 const PUSH_DELAY_MS = 15000;
+const BROWSER_PUSH_DELAY_MS = 2000;
 const CHECK_EVERY_MS = 30000; // for the other device's changes, while the app is open
 // Rounds of "fetch, merge, send" before giving up until the next check: more than
 // that means the other device is writing just as fast.
@@ -105,8 +109,9 @@ const ago = (iso) => {
   return new Date(iso).toLocaleDateString();
 };
 
-// One line on how syncing is going, for Settings.
-export const describeSync = (status, meta) => {
+// One line on how syncing is going, for Settings. `waiting`: there are changes
+// here the server hasn't got.
+export const describeSync = (status, meta, waiting = false) => {
   switch (status.state) {
     case "off":
       return "Not connected";
@@ -117,6 +122,9 @@ export const describeSync = (status, meta) => {
     case "conflict":
       return "Waiting for you to pick a copy";
     default:
+      if (waiting) {
+        return "Not sent";
+      }
       return meta && meta.syncedAt ? `Synced ${ago(meta.syncedAt)}` : "Connected";
   }
 };
@@ -211,14 +219,14 @@ export function SyncProvider({ children }) {
   // get here: the connection drops, or the app is put away. The note is how
   // takeServerCopy knows that write when it comes back down, and it goes with the
   // next sync that works (storeSynced).
-  const send = useCallback(async (target, list, base, own) => {
+  const send = useCallback(async (target, list, base, own, leaving) => {
     const id = generateId();
     const sending = { ...metaRef.current, sent: itemsHash(list, own), sentId: id };
     metaRef.current = sending;
     sentRef.current = { id, items: list, categories: own };
     setMeta(sending);
     await saveSyncSent(sending, sentRef.current);
-    return pushItems(target, list, base, own, id);
+    return pushItems(target, list, base, own, id, leaving);
   }, []);
 
   // The server has a copy this device's items aren't built on: say what it holds.
@@ -359,12 +367,17 @@ export function SyncProvider({ children }) {
   // Brings this device and the server level: takes whatever the server has that's
   // new, then sends whatever this device has that's new, and starts over if
   // another device got its write in first.
+  // `leaving`: the page may be gone before an answer comes, so what's here goes
+  // first, on the version last seen. The server turns it down if there's a newer
+  // one, and then it's merged as ever, now or the next time the page opens.
   const exchange = useCallback(
-    async (target) => {
+    async (target, leaving = false) => {
       for (let round = 0; round < MAX_ROUNDS; round += 1) {
-        const copy = await fetchServerCopy(target, metaRef.current.version);
-        if (copy && !(await takeServerCopy(target, copy))) {
-          return;
+        if (!leaving || round > 0) {
+          const copy = await fetchServerCopy(target, metaRef.current.version);
+          if (copy && !(await takeServerCopy(target, copy))) {
+            return;
+          }
         }
         const list = itemsRef.current;
         const own = categoryList(categoriesRef.current);
@@ -380,7 +393,7 @@ export function SyncProvider({ children }) {
           return;
         }
         setStatus((prev) => ({ ...prev, state: "syncing" }));
-        const result = await send(target, list, metaRef.current.version, own);
+        const result = await send(target, list, metaRef.current.version, own, leaving && round === 0);
         if (!result.conflict) {
           await storeSynced(
             {
@@ -403,8 +416,9 @@ export function SyncProvider({ children }) {
   // first sync, "*" to replace the server's copy, "merge" to keep both sides.
   // `asked`: the person asked for this routine sync (Sync now), so a login the
   // server turned down gets another try, as it does for every other `base`.
+  // `leaving`: see exchange.
   const push = useCallback(
-    async (base, asked = false) => {
+    async (base, asked = false, leaving = false) => {
       const target = serverRef.current;
       if (!target) return;
       if (asked || base !== undefined) {
@@ -455,7 +469,7 @@ export function SyncProvider({ children }) {
       pushing.current = true;
       try {
         if (base === "merge" || (base === undefined && metaRef.current.version !== null)) {
-          await exchange(target);
+          await exchange(target, leaving);
           return;
         }
         setStatus((prev) => ({ ...prev, state: "syncing" }));
@@ -498,16 +512,13 @@ export function SyncProvider({ children }) {
     [clearProblem, enterConflict, exchange, send, storeSynced]
   );
 
-  const schedulePush = useCallback(
-    (delay = PUSH_DELAY_MS) => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        push();
-      }, delay);
-    },
-    [push]
-  );
+  const schedulePush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      push();
+    }, serverRef.current?.browser ? BROWSER_PUSH_DELAY_MS : PUSH_DELAY_MS);
+  }, [push]);
 
   // Every change to the items, once they've been still for a moment.
   useEffect(() => {
@@ -650,7 +661,7 @@ export function SyncProvider({ children }) {
       } else if (next === "background" && timer.current) {
         clearTimeout(timer.current);
         timer.current = null;
-        push();
+        push(undefined, false, !!serverRef.current?.browser);
       }
     });
     return () => {
@@ -834,12 +845,19 @@ export function SyncProvider({ children }) {
     [push]
   );
 
+  // Changes here that aren't in the copy the server is known to hold.
+  const waiting = useMemo(
+    () => !!server && !!meta.hash && itemsHash(items, categoryList(categories)) !== meta.hash,
+    [server, meta.hash, items, categories]
+  );
+
   const value = useMemo(
     () => ({
       available: syncAvailable,
       server,
       status,
       meta,
+      waiting,
       update,
       connect,
       disconnect,
@@ -850,7 +868,7 @@ export function SyncProvider({ children }) {
       checkForUpdate,
       installUpdate,
     }),
-    [server, status, meta, update, connect, disconnect, syncNow, restore, keepBoth, replaceServer, checkForUpdate, installUpdate]
+    [server, status, meta, waiting, update, connect, disconnect, syncNow, restore, keepBoth, replaceServer, checkForUpdate, installUpdate]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

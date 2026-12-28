@@ -154,7 +154,7 @@ export const failureText = (status) => {
 export const errorFrom = (res) => new ServerError(res.status, failureText(res.status));
 
 export async function call(server, path, options = {}) {
-  const { method = "GET", headers = {}, body, timeoutMs = 20000 } = options;
+  const { method = "GET", headers = {}, body, timeoutMs = 20000, keepalive } = options;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -163,6 +163,7 @@ export async function call(server, path, options = {}) {
       headers: { ...authHeaders(server), ...headers },
       body,
       signal: controller.signal,
+      ...(keepalive ? { keepalive } : {}),
     });
   } catch (error) {
     throw new ServerError(0, failureText(0));

@@ -10,9 +10,10 @@ import * as SecureStore from "expo-secure-store";
 
 import { ThemeProvider } from "../src/context/ThemeContext";
 import { InventoryProvider, useInventory } from "../src/context/InventoryContext";
-import { SyncProvider, useSync } from "../src/context/SyncContext";
+import { SyncProvider, describeSync, useSync } from "../src/context/SyncContext";
 import EditItemScreen from "../src/screens/EditItemScreen";
 import DataProblemScreen from "../src/screens/DataProblemScreen";
+import * as homeServer from "../src/utils/homeServer";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock")
@@ -81,6 +82,7 @@ const makeServer = () => {
     ok: status >= 200 && status < 300,
     headers: { get: (key) => headers[key] ?? null },
     json: async () => json,
+    text: async () => JSON.stringify(json),
   });
   s.fetch = jest.fn(async (url, { method = "GET", headers = {}, body } = {}) => {
     const path = url.slice(URL.length);
@@ -495,6 +497,104 @@ describe("leaving the app", () => {
     await wait(0);
     expect(server.puts).toBe(1);
     expect(server.doc.items.map((item) => item.name)).toEqual(["Milk"]);
+  });
+});
+
+describe("a change that hasn't been sent", () => {
+  const line = () => describeSync(app.sync.status, app.sync.meta, app.sync.waiting);
+  // The laptop version: the page comes from the server and carries its cookie.
+  const inBrowser = () =>
+    jest.spyOn(homeServer, "loadServer").mockResolvedValue({ url: URL, browser: true });
+
+  it("reads Not sent, not Synced, until the server has it", async () => {
+    await launch();
+    await add("Milk");
+    await wait(16000);
+    expect(line()).toBe("Synced just now");
+    await act(async () => app.inventory.stepItem(app.inventory.items[0].id, 1));
+    expect(line()).toBe("Not sent");
+    await wait(10000);
+    expect(server.puts).toBe(1);
+    expect(line()).toBe("Not sent");
+    await wait(6000);
+    expect(server.puts).toBe(2);
+    expect(line()).toBe("Synced just now");
+  });
+
+  it("isn't what another device's change is when it comes down", async () => {
+    await launch();
+    await add("Milk");
+    await wait(16000);
+    const updatedAt = new Date(Date.now() + 1000).toISOString();
+    server.doc = {
+      ...server.doc,
+      items: server.doc.items.map((item) => ({ ...item, quantity: 5, updatedAt })),
+    };
+    server.version += 1;
+    for (let i = 0; i < 60 && app.inventory.items[0].quantity !== 5; i++) await wait(500);
+    expect(app.inventory.items[0].quantity).toBe(5);
+    expect(line()).toBe("Synced just now");
+  });
+
+  it("goes two seconds after the last one on the laptop", async () => {
+    inBrowser();
+    await launch();
+    await wait(1500); // past the check on opening
+    await add("Milk");
+    await wait(1500);
+    await add("Eggs");
+    await wait(1500);
+    expect(server.puts).toBe(0);
+    await wait(600);
+    expect(server.puts).toBe(1);
+    expect(server.doc.items.map((item) => item.name).sort()).toEqual(["Eggs", "Milk"]);
+  });
+
+  it("goes first of all, and by itself, as the laptop's page is shut", async () => {
+    inBrowser();
+    await launch();
+    await add("Milk");
+    await wait(3000);
+    // An ordinary write isn't one of those: the browser allows a page only so much of them.
+    const puts = server.fetch.mock.calls.filter(([, options]) => options.method === "PUT");
+    expect(puts.map(([, options]) => options.keepalive)).toEqual([undefined]);
+    const { id } = app.inventory.items[0];
+    await act(async () => app.inventory.buyItem(id, 3));
+    server.fetch.mockClear();
+    server.dropAnswer = true; // nobody is there to hear it
+    await appState("background");
+    const [[, first]] = server.fetch.mock.calls;
+    expect(first.method).toBe("PUT");
+    expect(first.keepalive).toBe(true);
+    expect(server.doc.items[0].quantity).toBe(4);
+    await quit();
+    // Opened again, it knows that write for its own.
+    server.dropAnswer = false;
+    AppState.currentState = "active";
+    await launch();
+    await wait(3000);
+    expect(app.inventory.items[0].quantity).toBe(4);
+    expect(server.doc.items[0].quantity).toBe(4);
+    expect(line()).toBe("Synced just now");
+  });
+
+  it("is still merged when another device wrote before the laptop was put away", async () => {
+    inBrowser();
+    await launch();
+    await add("Milk");
+    await wait(3000);
+    const { id } = app.inventory.items[0];
+    const updatedAt = new Date(Date.now() + 1000).toISOString();
+    server.doc = {
+      ...server.doc,
+      items: server.doc.items.map((item) => ({ ...item, quantity: 5, updatedAt })),
+    };
+    server.version += 1;
+    await act(async () => app.inventory.buyItem(id, 3));
+    await appState("background");
+    await wait(100);
+    expect(app.inventory.items[0].quantity).toBe(8);
+    expect(server.doc.items[0].quantity).toBe(8);
   });
 });
 

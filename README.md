@@ -106,8 +106,8 @@ Import data.
   item has is kept. Each device keeps its own choice, as with the theme.
 - **Your own home server** — connect the app to the small server in
   [`server/`](server) and it keeps a copy of every item and photo there, sent
-  15 seconds after the last change, or straight away when you leave the app. A
-  new phone, or the same phone after a reinstall, restores everything from it.
+  15 seconds after the last change (two on the laptop), or straight away when you
+  leave the app. A new phone, or the same phone after a reinstall, restores everything from it.
   The server also hands out new builds of the app: they download on Wi-Fi, and
   install after asking. A dot on the Settings tab shows when sync is failing
   (red), when a copy waits for you to pick (amber), or when an update is ready.

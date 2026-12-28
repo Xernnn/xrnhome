@@ -49,7 +49,7 @@ const themeVars = (colors, isDark) => ({
 });
 
 function SyncLine({ onOpen }) {
-  const { available, status, meta } = useSync();
+  const { available, status, meta, waiting } = useSync();
   // "Synced 2 min ago" stays true while nothing else on the page changes.
   const [, tick] = useState(0);
   useEffect(() => {
@@ -59,10 +59,11 @@ function SyncLine({ onOpen }) {
   if (!available) {
     return null;
   }
+  const state = waiting && status.state === "idle" ? "waiting" : status.state;
   return (
-    <button type="button" className="dk-sync" onClick={onOpen} data-state={status.state}>
+    <button type="button" className="dk-sync" onClick={onOpen} data-state={state}>
       <i aria-hidden="true" />
-      <span>{describeSync(status, meta)}</span>
+      <span>{describeSync(status, meta, waiting)}</span>
     </button>
   );
 }
