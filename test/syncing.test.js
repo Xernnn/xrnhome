@@ -525,6 +525,24 @@ describe("a write the server took but whose answer never arrived", () => {
     expect(app.sync.status.state).toBe("idle");
   });
 
+  it("is kept only until the server is known to have it", async () => {
+    const kept = async () => JSON.parse(await AsyncStorage.getItem("xrnhome_sync_sent"));
+    await launch();
+    await add("Rice");
+    await wait(16000);
+    expect(server.doc.items).toHaveLength(1);
+    expect(await kept()).toBeNull();
+    server.dropAnswer = true;
+    await add("Pasta");
+    while (server.puts < 2) await wait(100);
+    expect((await kept()).items).toHaveLength(2);
+    server.dropAnswer = false;
+    await wait(40000);
+    expect(app.sync.status.state).toBe("idle");
+    expect(await kept()).toBeNull();
+    expect(app.inventory.items).toHaveLength(2);
+  });
+
   it("is still known for this device's own after the app was closed", async () => {
     const id = await buyThreeUnanswered();
     await quit();

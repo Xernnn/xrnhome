@@ -89,7 +89,8 @@ export async function loadSyncBase() {
 
 // Saved as one, so the version never names a different copy from the base; with
 // `items` when a merge made them, so the base never stands under items it wasn't
-// merged into either.
+// merged into either. What was on its way has arrived once the meta no longer
+// names it, and goes: it's a whole copy of the inventory, read at every launch.
 export async function saveSyncState(meta, base, items) {
   try {
     await AsyncStorage.multiSet([
@@ -97,6 +98,9 @@ export async function saveSyncState(meta, base, items) {
       [BASE_KEY, JSON.stringify(base)],
       ...(items ? [itemsEntry(items)] : []),
     ]);
+    if (!meta.sentId) {
+      await AsyncStorage.removeItem(SENT_KEY);
+    }
   } catch (error) {
     console.error("Failed to save the sync state:", error);
   }

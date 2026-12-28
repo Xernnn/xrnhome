@@ -392,6 +392,7 @@ modules/xrn-exact-alarms/
                         the app's own native module: whether Android lets it
                         set exact alarms
 modules/xrn-updates/    another: what a downloaded update is and who signed it
+modules/xrn-gzip/       gzips the inventory on its way to the home server
 modules/xrn-launcher/   what holding the app's icon offers, and the activity its
                         links and a shared text come in through
 server/                 the home server and its tests

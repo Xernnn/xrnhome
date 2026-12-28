@@ -203,6 +203,9 @@ export function SyncProvider({ children }) {
   const storeSynced = useCallback(async (next, base, items) => {
     metaRef.current = next;
     baseRef.current = base;
+    if (!next.sentId) {
+      sentRef.current = null;
+    }
     setMeta(next);
     await saveSyncState(next, base, items);
   }, []);
