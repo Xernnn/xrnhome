@@ -19,6 +19,8 @@ Standard library only, plus `bcrypt` to read the htpasswd file the other sync se
     PUT  /state               needs If-Match: "<version>" (or "*"); 200 with the new ETag, or
                               412 if the copy here isn't the one the device last saw.
                               X-Write-Id: an id the device picked for this write (optional)
+                              The body may come gzipped (Content-Encoding: gzip), and /state
+                              answers say so (Accept-Encoding: gzip) for a device to know it can
     GET  /photos              the names of the photos kept here, as a JSON list
     PUT  /photos/<name>       a photo's bytes; 507 once the user's photos would pass MAX_PHOTOS
                               or MAX_PHOTOS_BYTES
@@ -82,6 +84,7 @@ import shutil
 import sys
 import threading
 import time
+import zlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -101,6 +104,9 @@ FAIL_LIMIT = 10  # different wrong logins from one address within FAIL_WINDOW_S,
 FAIL_WINDOW_S = 15 * 60
 KEEP_VERSIONS = 20
 KEEP_DAYS = 60
+# What a PUT /state may come in (RFC 7694). A device sends its copy gzipped only to a server that
+# says so, as one from before would refuse it.
+TAKES_GZIP = {"Accept-Encoding": "gzip"}
 KEEP_WRITES = 100  # write ids handed back with the state (see X-Writes)
 PRUNE_EVERY_S = 86400  # photos are swept at most this often per user: it reads every kept copy
 PHOTO_GRACE_S = KEEP_DAYS * 86400  # a photo this new stays even if nothing names it yet
@@ -850,7 +856,7 @@ class StateAnswer:
         self.body = json.dumps(doc.get("data") or {}, ensure_ascii=False, separators=(",", ":")).encode()
         self.packed_body = None
         writes = ", ".join(f"{v}:{i}" for v, i in doc.get("writes") or [])
-        self.headers = {"ETag": f'"{self.version}"', "X-Updated": doc.get("updated", ""),
+        self.headers = {"ETag": f'"{self.version}"', "X-Updated": doc.get("updated", ""), **TAKES_GZIP,
                         **({"X-Writes": writes} if writes else {})}
 
     def packed(self):
@@ -1127,6 +1133,28 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return length
 
+    def unpacked(self, raw):
+        """[raw] as the device wrote it, gunzipped if it came so; None once an error has been answered."""
+        coding = (self.headers.get("Content-Encoding") or "identity").strip().lower()
+        if coding == "identity":
+            return raw
+        if coding != "gzip":
+            self.send(415, "Content-Encoding must be gzip or none")
+            return None
+        # Unpacked only up to MAX_BODY: a few kilobytes of gzip can unpack to gigabytes.
+        unpack = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+        try:
+            out = unpack.decompress(raw, MAX_BODY + 1)
+        except zlib.error:
+            out = None
+        if out is not None and len(out) > MAX_BODY:
+            self.send(413, "body missing or too large")
+            return None
+        if out is None or not unpack.eof:
+            self.send(400, "bad gzip")
+            return None
+        return out
+
     def login(self, page=False, sign_in=False):
         """The user a request signs in as, or None once a refusal has been answered. [page]: what
         the laptop version's own HTML loads, its files and a photo in an <img>, which can't send a
@@ -1221,7 +1249,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(user_dir(user, "photos", name), ctype, cache=FOREVER)
         state = state_answer(user)
         if etag_version(self.headers.get("If-None-Match")) == state.version:
-            return self.send(304, headers={"ETag": state.headers["ETag"]})
+            return self.send(304, headers={"ETag": state.headers["ETag"], **TAKES_GZIP})
         self.send(200, state.body, "application/json; charset=utf-8", state.headers, packed=state.packed)
 
     def send_web(self, path):
@@ -1279,6 +1307,9 @@ class Handler(BaseHTTPRequestHandler):
             # device's drops. What came is no snapshot, so it isn't read as one.
             self.close_connection = True
             return self.send(400, "the upload stopped short")
+        raw = self.unpacked(raw)
+        if raw is None:
+            return
         try:
             data = json.loads(raw)
             if not isinstance(data, dict) or not isinstance(data.get("items"), list):

@@ -297,6 +297,37 @@ class SyncServerTest(unittest.TestCase):
             status, _, headers = self.call("GET", path, headers=takes)
             self.assertEqual((200, None), (status, headers["Content-Encoding"]), path)
 
+    def put_packed(self, packed, version=0, coding="gzip"):
+        return self.call("PUT", "/state", packed, raw=True, headers={
+            "If-Match": f'"{version}"', "Content-Encoding": coding, "Content-Type": "application/json"})
+
+    def test_a_copy_may_come_gzipped_and_the_server_says_so(self):
+        self.assertEqual("gzip", self.call("GET", "/state")[2]["Accept-Encoding"])
+        items = snapshot(*[f"Oat milk {i}" for i in range(300)])
+        status, _, headers = self.put_packed(gzip.compress(json.dumps(items).encode()))
+        self.assertEqual((200, '"1"'), (status, headers["ETag"]))
+        status, body, headers = self.call("GET", "/state")
+        self.assertEqual(items, json.loads(body))
+        self.assertEqual("gzip", headers["Accept-Encoding"])
+        status, _, headers = self.call("GET", "/state", headers={"If-None-Match": '"1"'})
+        self.assertEqual((304, "gzip"), (status, headers["Accept-Encoding"]))
+        # A device that sends it as it is goes on working.
+        self.assertEqual(200, self.call("PUT", "/state", snapshot("Rice"), {"If-Match": '"1"'})[0])
+
+    def test_a_gzipped_copy_that_is_broken_or_unpacks_to_too_much_changes_nothing(self):
+        self.call("PUT", "/state", snapshot("Oat milk"), {"If-Match": '"0"'})
+        whole = gzip.compress(json.dumps(snapshot("Rice")).encode())
+        self.assertEqual(400, self.put_packed(whole[:-9], 1)[0])
+        self.assertEqual(400, self.put_packed(b"not gzip at all", 1)[0])
+        self.assertEqual(415, self.put_packed(whole, 1, "br")[0])
+        bomb = gzip.compress(b" " * (srv.MAX_BODY + 1))
+        self.assertLess(len(bomb), 20000)
+        self.assertEqual(413, self.put_packed(bomb, 1)[0])
+        # At the limit it's read like any other body.
+        self.assertEqual(400, self.put_packed(gzip.compress(b" " * srv.MAX_BODY), 1)[0])
+        status, body, headers = self.call("GET", "/state")
+        self.assertEqual((snapshot("Oat milk"), '"1"'), (json.loads(body), headers["ETag"]))
+
     def test_asking_again_for_a_copy_that_hasnt_changed_reads_no_file(self):
         self.call("PUT", "/state", snapshot(*[f"Rice {i}" for i in range(100)]), {"If-Match": '"0"'})
         first = self.call("GET", "/state")
