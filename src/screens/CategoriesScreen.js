@@ -2,7 +2,7 @@
 // moves its items to "Other".
 import React, { useMemo, useState } from "react";
 import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { TextInput } from "../components/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 

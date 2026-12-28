@@ -1,7 +1,7 @@
 import React, { memo, useMemo, useState } from "react";
 import { Image, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Text } from "./Text";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { useSoonDays } from "../context/SoonDaysContext";
 import { useTheme } from "../context/ThemeContext";

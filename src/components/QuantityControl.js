@@ -6,7 +6,7 @@ import {
   Platform,
 } from "react-native";
 import { Text, TextInput } from "./Text";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useTheme } from "../context/ThemeContext";
 import { MAX_QUANTITY, TYPE } from "../utils/constants";
 

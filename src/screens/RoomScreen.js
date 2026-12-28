@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Text } from "../components/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { useInventory } from "../context/InventoryContext";
 import { useSoonDays } from "../context/SoonDaysContext";

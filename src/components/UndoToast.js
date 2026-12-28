@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { Text } from "./Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { useInventory } from "../context/InventoryContext";
 import { useTheme } from "../context/ThemeContext";

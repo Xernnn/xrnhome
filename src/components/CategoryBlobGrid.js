@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from "react";
 import { View, StyleSheet } from "react-native";
 import { Text } from "./Text";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { RADIUS, mixHex } from "../utils/constants";
 import { useTheme } from "../context/ThemeContext";
 
