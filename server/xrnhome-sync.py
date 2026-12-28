@@ -36,6 +36,9 @@ Standard library only, plus `bcrypt` to read the htpasswd file the other sync se
     DELETE /api/session       signs the browser out, and ends its cookie on every server (below)
     HEAD                      any GET above, answered without its body
 
+Text (the state, the page, its scripts) and the page's fonts go gzipped to a caller that says it
+takes that (Accept-Encoding); photos and releases are compressed already and go as they are.
+
 The phone sends Basic auth with every request, or a device token instead of the password,
 `Authorization: Bearer xrndev_...`: a login of its own for one device and the services it names,
 which the server's owner makes and revokes in device-tokens.json beside the users file (see
@@ -68,6 +71,7 @@ count what it changed a second time.
 import argparse
 import base64
 import fcntl
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -137,6 +141,10 @@ WEB_TYPES = {
     ".woff": "font/woff",
     ".woff2": "font/woff2",
 }
+# What gzip makes about half as big, or less, from GZIP_FROM bytes on: below that the headers cost as
+# much as it saves. Photos, the APK and WOFF2 are compressed already.
+GZIP_TYPES = ("text/", "application/json", "image/svg+xml", "font/ttf", "font/otf")
+GZIP_FROM = 1024
 # Whatever the app needs and nothing from anywhere else. Styles are inline because that's how
 # react-native-web works; fetching data: and blob: is how a picked photo gets read to be sent.
 WEB_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -1031,26 +1039,35 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None, csp=None):
         if isinstance(body, str):
             body = body.encode()
+        headers = {"Cache-Control": "no-store", **(headers or {})}
+        if len(body) >= GZIP_FROM and ctype.startswith(GZIP_TYPES):
+            headers["Vary"] = "Accept-Encoding"
+            if "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+                body = gzip.compress(body, 6)
+                headers["Content-Encoding"] = "gzip"
         self.send_response(code)
-        self.send_header("Cache-Control", "no-store")
         for k, v in {**SECURITY_HEADERS, **({"Content-Security-Policy": csp} if csp else {})}.items():
             self.send_header(k, v)
         if code != 304:
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-        for k, v in (headers or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD" and code != 304:
             self.wfile.write(body)
 
     def send_file(self, path, ctype, cache="no-store", csp=None):
-        """A file streamed as is; the big ones are compressed already and run to megabytes."""
+        """A file streamed as is; the big ones are compressed already and run to megabytes. The
+        page's text and fonts, which aren't, go through `send`. A browser keeps those for good, so
+        each is packed about once a release."""
         try:
             f = open(path, "rb")
         except OSError:
             return self.send(404, "not found")
         with f:
+            if ctype.startswith(GZIP_TYPES):
+                return self.send(200, f.read(), ctype, {"Cache-Control": cache}, csp)
             # Files are swapped in by rename, so the open file is one whole version.
             size = os.fstat(f.fileno()).st_size
             self.send_response(200)

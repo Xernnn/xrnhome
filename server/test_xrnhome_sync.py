@@ -5,6 +5,7 @@ laptop version's sign-in.
 """
 import base64
 import concurrent.futures
+import gzip
 import hashlib
 import http.client
 import importlib.util
@@ -264,6 +265,36 @@ class SyncServerTest(unittest.TestCase):
         self.call("PUT", "/state", snapshot("Milk"), {"If-Match": '"0"'})
         status, body, _ = self.call("GET", "/state", headers={"If-None-Match": '"1"'})
         self.assertEqual((304, b""), (status, body))
+
+    def test_text_goes_gzipped_to_a_caller_that_takes_it(self):
+        takes = {"Accept-Encoding": "zstd, br, gzip"}
+        self.call("PUT", "/state", snapshot(*[f"Oat milk {i}" for i in range(300)]), {"If-Match": '"0"'})
+        self.put_web("index.html", "<html>" + "<p>shelf</p>" * 200)
+        self.put_web("_expo/static/js/web/App-abc.js", "shelf();" * 400)
+        self.put_web("assets/icons.ttf", "glyph" * 400)
+        for path in ("/state", "/xrnhome/", "/_expo/static/js/web/App-abc.js", "/assets/icons.ttf", "/sign-in.js"):
+            _, plain, headers = self.call("GET", path)
+            self.assertIsNone(headers["Content-Encoding"], path)
+            self.assertEqual("Accept-Encoding", headers["Vary"], path)
+            status, packed, headers = self.call("GET", path, headers=takes)
+            self.assertEqual((200, "gzip"), (status, headers["Content-Encoding"]), path)
+            self.assertEqual(plain, gzip.decompress(packed), path)
+            self.assertLess(len(packed), len(plain) * 0.6, path)
+            self.assertEqual(str(len(packed)), headers["Content-Length"], path)
+        self.assertEqual('"1"', self.call("GET", "/state", headers=takes)[2]["ETag"])
+        self.assertEqual("no-cache", self.call("GET", "/xrnhome/", headers=takes)[2]["Cache-Control"])
+        self.assertIn("immutable", self.call("GET", "/assets/icons.ttf", headers=takes)[2]["Cache-Control"])
+        status, body, headers = self.call("GET", "/state", headers={**takes, "If-None-Match": '"1"'})
+        self.assertEqual((304, b"", None), (status, body, headers["Content-Encoding"]))
+
+    def test_what_is_compressed_already_or_tiny_goes_as_it_is(self):
+        takes = {"Accept-Encoding": "gzip"}
+        self.put_web("fonts/MiSans.woff2", "w" * 3000)
+        self.call("PUT", "/photos/a.jpg", b"j" * 3000, raw=True)
+        self.call("PUT", "/state", snapshot("Oat milk"), {"If-Match": '"0"'})
+        for path in ("/fonts/MiSans.woff2", "/photos/a.jpg", "/state", "/photos"):
+            status, _, headers = self.call("GET", path, headers=takes)
+            self.assertEqual((200, None), (status, headers["Content-Encoding"]), path)
 
     def test_the_state_must_be_a_snapshot(self):
         self.assertEqual(400, self.call("PUT", "/state", [1, 2], {"If-Match": '"0"'})[0])
