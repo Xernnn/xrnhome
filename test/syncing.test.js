@@ -598,6 +598,23 @@ describe("a change that hasn't been sent", () => {
   });
 });
 
+describe("a sync that failed", () => {
+  it("says whether the server was only away", async () => {
+    await launch();
+    await add("Milk");
+    await wait(16000);
+    server.refuse = 502;
+    await wait(31000);
+    expect(app.sync.status).toMatchObject({ state: "error", away: true });
+    server.refuse = 0;
+    await wait(31000);
+    expect(app.sync.status).toEqual({ state: "idle" });
+    server.refuse = 401;
+    await wait(31000);
+    expect(app.sync.status).toMatchObject({ state: "error", away: false });
+  });
+});
+
 describe("a write the server took but whose answer never arrived", () => {
   // Milk, one of it, on the phone and the server. Three more are bought: the
   // server takes that, and the connection drops before it can say so.

@@ -109,6 +109,13 @@ const ago = (iso) => {
   return new Date(iso).toLocaleDateString();
 };
 
+// What a failed sync leaves the status as. `away`: nothing is wrong here, the
+// server just isn't answering (a proxy in front of it says so with a 5xx).
+const failed = (error) => {
+  const code = error instanceof ServerError ? error.status : null;
+  return { state: "error", message: messageOf(error), away: code === 0 || code >= 500 };
+};
+
 // One line on how syncing is going, for Settings. `waiting`: there are changes
 // here the server hasn't got.
 export const describeSync = (status, meta, waiting = false) => {
@@ -462,7 +469,7 @@ export function SyncProvider({ children }) {
           );
         } catch (error) {
           refused.current = refusalOf(error) || refused.current;
-          setStatus({ state: "error", message: messageOf(error) });
+          setStatus(failed(error));
         }
         return;
       }
@@ -500,7 +507,7 @@ export function SyncProvider({ children }) {
         }
       } catch (error) {
         refused.current = refusalOf(error) || refused.current;
-        setStatus({ state: "error", message: messageOf(error) });
+        setStatus(failed(error));
       } finally {
         pushing.current = false;
         if (again.current) {
@@ -784,7 +791,7 @@ export function SyncProvider({ children }) {
         copy = await fetchServerCopy(target);
       } catch (error) {
         refused.current = refusalOf(error) || refused.current;
-        setStatus({ state: "error", message: messageOf(error) });
+        setStatus(failed(error));
         throw error;
       }
       // An empty copy would only empty this device.

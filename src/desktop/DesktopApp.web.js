@@ -59,11 +59,13 @@ function SyncLine({ onOpen }) {
   if (!available) {
     return null;
   }
+  // A line that would be cut off here is whole on the page this opens.
+  const line = describeSync(status, meta, waiting);
   const state = waiting && status.state === "idle" ? "waiting" : status.state;
   return (
-    <button type="button" className="dk-sync" onClick={onOpen} data-state={state}>
+    <button type="button" className="dk-sync" onClick={onOpen} data-state={state} title={line}>
       <i aria-hidden="true" />
-      <span>{describeSync(status, meta, waiting)}</span>
+      <span>{status.away ? "Offline" : line}</span>
     </button>
   );
 }
