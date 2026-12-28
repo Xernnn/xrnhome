@@ -15,16 +15,17 @@ import { haptics } from "../utils/haptics";
 import { pickDate } from "../utils/datePicker";
 import { SPACING, SHADOW } from "../utils/constants";
 
-const SHOW_FOR = { delete: 4500, change: 4500, expiry: 7000, notice: 3000 };
+const SHOW_FOR = { add: 4500, delete: 4500, change: 4500, expiry: 7000, notice: 3000 };
 const ICONS = {
+  add: "plus",
   delete: "trash-can-outline",
   change: "undo-variant",
   expiry: "calendar-alert",
   notice: "information-outline",
 };
-const ACTIONS = { delete: "Undo", change: "Undo", expiry: "Set date" };
+const ACTIONS = { add: "Undo", delete: "Undo", change: "Undo", expiry: "Set date" };
 
-// The one toast: a deletion or a costly step that can be undone, a new expiry
+// The one toast: an addition, a deletion or a costly step that can be undone, a new expiry
 // date that's needed, or a word about what just happened. `atTop`: over an item's
 // sheet it goes to the top of the screen, clear of what's in the sheet.
 export default function UndoToast({ atTop = false }) {

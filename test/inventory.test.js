@@ -147,6 +147,31 @@ describe("counting", () => {
   });
 });
 
+describe("a new item", () => {
+  const added = (payload) =>
+    reducer(start(make({ id: "b", name: "Rice" })), {
+      type: ACTIONS.ADD_ITEM,
+      payload: {
+        candidate: make({ id: "new", name: "Yoghurt", category: "Other", quantity: 1 }),
+        now: NOW,
+        announce: true,
+        ...payload,
+      },
+    });
+
+  it("says where it went on the laptop, and Undo takes it away again", () => {
+    let state = added({ place: true });
+    expect(state.undo).toEqual({ type: "add", id: "new", label: "Yoghurt · Other" });
+    state = reducer(state, { type: ACTIONS.RESTORE_ITEM, payload: { now: NOW } });
+    expect(state.items.map((item) => item.name)).toEqual(["Rice"]);
+    expect(state.undo).toBeNull();
+  });
+
+  it("says nothing on the phone, where the form it came from closes on its page", () => {
+    expect(added({ place: false }).undo).toBeNull();
+  });
+});
+
 describe("a stored photo path", () => {
   it.each([
     "file:///docs/xrnhome_images/../../databases/RKStorage",

@@ -29,6 +29,7 @@ import { haptics } from "../utils/haptics";
 import { lastBought, listLine, takeOffList, untickChanges } from "../utils/inventoryLogic";
 import { linesOf, listOffers } from "../utils/quickAdd";
 import { loadCart, saveCart } from "../utils/storage";
+import { useUnsaved } from "../utils/unsaved";
 import {
   DEFAULT_ROOM,
   FIGURES,
@@ -89,6 +90,7 @@ export default function ShoppingScreen({ navigation, route }) {
   // The names in a text pasted into the box or shared to the app, one to a line:
   // shown under the box until they're added or left out.
   const [lines, setLines] = useState([]);
+  useUnsaved(!!newName.trim() || lines.length > 0);
   // Items ticked off this trip: id -> { count, before }. They stay on screen,
   // ticked, so a wrong tap can be undone and more can be added. Saved, so the
   // trip survives the app being killed halfway round the shop.

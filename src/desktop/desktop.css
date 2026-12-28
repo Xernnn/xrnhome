@@ -186,6 +186,7 @@
   background: var(--accent);
 }
 .dk-sync[data-state="off"] i,
+.dk-sync[data-state="waiting"] i,
 .dk-sync[data-state="syncing"] i {
   background: var(--line2);
 }

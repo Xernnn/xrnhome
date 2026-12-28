@@ -161,6 +161,7 @@ export function InventoryProvider({ children }) {
 
   // `announce`: say where the item went when that isn't obvious from where the
   // person is (with none in stock it's on the Shopping tab, not the one they're on).
+  // On the laptop it never is: its box stays at the top, and the page may be long.
   const addItem = useCallback((itemData, { announce = false } = {}) => {
     const now = new Date().toISOString();
     const quantity =
@@ -209,7 +210,10 @@ export function InventoryProvider({ children }) {
       ],
     };
 
-    dispatch({ type: ACTIONS.ADD_ITEM, payload: { candidate, now, announce } });
+    dispatch({
+      type: ACTIONS.ADD_ITEM,
+      payload: { candidate, now, announce, place: deviceName === "laptop" },
+    });
   }, []);
 
   // `undoLabel`: offer this change back in the toast, with that text.

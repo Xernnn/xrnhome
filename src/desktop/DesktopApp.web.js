@@ -18,6 +18,7 @@ import UndoToast from "../components/UndoToast";
 import { Logo } from "../components/ui";
 import { DEFAULT_ROOM, ROOMS } from "../utils/constants";
 import { useItemLinks } from "../utils/itemLinks";
+import { useUnsaved } from "../utils/unsaved";
 import { Icon } from "./parts";
 import QuickAdd from "./QuickAdd";
 import { useHashRoute, useScreenStack } from "./useScreenStack";
@@ -49,7 +50,8 @@ const themeVars = (colors, isDark) => ({
 });
 
 function SyncLine({ onOpen }) {
-  const { available, status, meta } = useSync();
+  const { available, status, meta, waiting } = useSync();
+  useUnsaved(available && waiting);
   // "Synced 2 min ago" stays true while nothing else on the page changes.
   const [, tick] = useState(0);
   useEffect(() => {
@@ -59,10 +61,13 @@ function SyncLine({ onOpen }) {
   if (!available) {
     return null;
   }
+  // A line that would be cut off here is whole on the page this opens.
+  const line = describeSync(status, meta, waiting);
+  const state = waiting && status.state === "idle" ? "waiting" : status.state;
   return (
-    <button type="button" className="dk-sync" onClick={onOpen} data-state={status.state}>
+    <button type="button" className="dk-sync" onClick={onOpen} data-state={state} title={line}>
       <i aria-hidden="true" />
-      <span>{describeSync(status, meta)}</span>
+      <span>{status.away ? "Offline" : line}</span>
     </button>
   );
 }
@@ -73,6 +78,7 @@ export default function DesktopApp() {
   const [route, go, swap] = useHashRoute();
   const panel = useScreenStack();
   const nameRef = useRef(null);
+  const searchRef = useRef(null);
 
   const room = ROOMS.find((r) => r.key === route.page) || null;
   const onSettings = route.page === "settings";
@@ -125,22 +131,30 @@ export default function DesktopApp() {
   const addWithDetails = useCallback((params) => show(["AddItem", params]), [show]);
   // The box at the top adds things here, so the room's page needs no + of its own.
   const roomRoute = useMemo(
-    () => ({ params: { room: room?.key, quickAdd: true } }),
+    () => ({ params: { room: room?.key, quickAdd: true, searchRef } }),
     [room?.key]
   );
 
+  // Escape closes the panel, / searches and n adds, as on the other xrn pages.
   const panelOpen = !!panel.top;
   useEffect(() => {
     const onKey = (event) => {
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName);
-      if (typing || document.querySelector('[aria-modal="true"]')) {
+      if (
+        typing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.querySelector('[aria-modal="true"]')
+      ) {
         return;
       }
+      const box = { "/": searchRef, n: nameRef }[event.key]?.current;
       if (event.key === "Escape" && panelOpen) {
         navigation.goBack();
-      } else if (event.key === "/" && nameRef.current) {
+      } else if (box) {
         event.preventDefault();
-        nameRef.current.focus();
+        box.focus();
       }
     };
     window.addEventListener("keydown", onKey);

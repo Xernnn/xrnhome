@@ -36,6 +36,9 @@ const SENT_KEY = "xrnhome_sync_sent";
 // A photo that takes longer than this isn't coming. Without a limit a dead
 // connection would leave the app saying "Syncing…" for good.
 const PHOTO_TIMEOUT_MS = 90000;
+// What a browser still sends for a page that has been shut: 64 KB, and it refuses
+// to start on more. A longer list goes as an ordinary request.
+const LEAVING_BYTES = 60000;
 
 const withinTime = (work, ms = PHOTO_TIMEOUT_MS) => {
   let timer;
@@ -209,13 +212,16 @@ async function uploadPhotos(server, items) {
 // Sends this phone's items on top of server copy `base` (null: this phone
 // never synced, which only goes through while the server is empty; "*":
 // replace whatever is there), as write `writeId`, which the server names in the
-// copies after it (see fetchServerCopy). Returns { version, hash } or
-// { conflict: true }.
-export async function pushItems(server, items, base, categories, writeId) {
+// copies after it (see fetchServerCopy). `leaving`: the page may be shut before
+// the answer, and the browser is to send it all the same. Returns
+// { version, hash } or { conflict: true }.
+export async function pushItems(server, items, base, categories, writeId, leaving = false) {
   // A browser's photos went to the server the moment they were picked.
   if (!server.browser) {
     await uploadPhotos(server, items);
   }
+  const body = JSON.stringify(snapshot(items, categories));
+  const keepalive = leaving && new Blob([body]).size < LEAVING_BYTES;
   const res = await call(server, "/state", {
     method: "PUT",
     headers: {
@@ -223,9 +229,14 @@ export async function pushItems(server, items, base, categories, writeId) {
       "If-Match": base === "*" ? "*" : `"${base ?? 0}"`,
       ...(writeId ? { "X-Write-Id": writeId } : {}),
     },
-    body: JSON.stringify(snapshot(items, categories)),
+    body,
     timeoutMs: 60000,
+    keepalive,
   });
+  if (keepalive) {
+    // The 64 KB are shared, and this keeps its part until its answer is read.
+    await res.text().catch(() => {});
+  }
   if (res.status === 412) {
     return { conflict: true };
   }

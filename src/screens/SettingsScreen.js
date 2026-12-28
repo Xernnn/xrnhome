@@ -216,7 +216,7 @@ export default function SettingsScreen({ navigation }) {
             title="Sync"
             subtitle={
               sync.available
-                ? describeSync(sync.status, sync.meta)
+                ? describeSync(sync.status, sync.meta, sync.waiting)
                 : "Not available here"
             }
             onPress={() => navigation.navigate("HomeServer")}

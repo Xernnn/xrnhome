@@ -286,7 +286,7 @@ export default function HomeServerScreen({ navigation }) {
                     ? colors.warning
                     : colors.accent
                 }
-                title={describeSync(status, sync.meta)}
+                title={describeSync(status, sync.meta, sync.waiting)}
                 subtitle={
                   sync.server.browser
                     ? undefined

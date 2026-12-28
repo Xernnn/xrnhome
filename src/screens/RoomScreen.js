@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   FlatList,
   TouchableOpacity,
@@ -177,6 +183,19 @@ export default function RoomScreen({ navigation, route }) {
     [columns, cellWidth, renderCard]
   );
 
+  // The laptop's page opens it from the keyboard.
+  const searchBox = useRef(null);
+  useImperativeHandle(
+    route.params?.searchRef,
+    () => ({
+      focus: () => {
+        setSearchOpen(true);
+        searchBox.current?.focus();
+      },
+    }),
+    []
+  );
+
   const toggleSearch = () => {
     setSearchOpen((prev) => {
       if (prev) {
@@ -286,7 +305,7 @@ export default function RoomScreen({ navigation, route }) {
 
       {searchOpen ? (
         <View style={styles.searchWrap}>
-          <SearchBar value={search} onChangeText={setSearch} autoFocus />
+          <SearchBar value={search} onChangeText={setSearch} autoFocus inputRef={searchBox} />
           {searching && shownCount > 0 ? (
             <Text style={styles.resultCount}>Found {itemCount(shownCount)}</Text>
           ) : null}

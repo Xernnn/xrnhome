@@ -10,6 +10,7 @@ export default function SearchBar({
   onChangeText,
   placeholder = "Search",
   autoFocus = false,
+  inputRef,
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -24,6 +25,7 @@ export default function SearchBar({
         style={styles.leftIcon}
       />
       <TextInput
+        ref={inputRef}
         style={styles.input}
         value={value}
         onChangeText={onChangeText}

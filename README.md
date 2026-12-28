@@ -106,8 +106,8 @@ Import data.
   item has is kept. Each device keeps its own choice, as with the theme.
 - **Your own home server** — connect the app to the small server in
   [`server/`](server) and it keeps a copy of every item and photo there, sent
-  15 seconds after the last change, or straight away when you leave the app. A
-  new phone, or the same phone after a reinstall, restores everything from it.
+  15 seconds after the last change (two on the laptop), or straight away when you
+  leave the app. A new phone, or the same phone after a reinstall, restores everything from it.
   The server also hands out new builds of the app: they download on Wi-Fi, and
   install after asking. A dot on the Settings tab shows when sync is failing
   (red), when a copy waits for you to pick (amber), or when an update is ready.
@@ -247,7 +247,8 @@ user name and password; the password box also takes a device login (`xrndev_…`
 which is sent as that device's own. The app only takes an `https://` address.
 
 A wrong password is answered after two seconds, and ten different wrong logins
-from one address within 15 minutes shut that address out until they age out.
+from one address within 15 minutes shut that address out until they age out,
+but for the devices already signed in there.
 The same wrong password sent again, by a device still holding an old one, counts
 once. `GET /health` answers `ok` without a login, for monitoring.
 

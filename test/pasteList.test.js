@@ -111,6 +111,8 @@ describe("on the tab", () => {
   afterEach(() => {
     act(() => renderer.unmount());
     Platform.OS = os;
+    delete global.window.addEventListener;
+    delete global.window.removeEventListener;
   });
 
   const box = () =>
@@ -172,6 +174,15 @@ describe("on the tab", () => {
   // An <input> drops the line breaks of what's pasted into it.
   it("reads the paste itself in the browser, and leaves a single line to it", async () => {
     Platform.OS = "web";
+    let ask;
+    global.window.addEventListener = (type, listener) => (ask = listener);
+    global.window.removeEventListener = () => {};
+    // Whether the page asks before its window closes.
+    const heldBack = () => {
+      const event = { preventDefault: jest.fn() };
+      ask(event);
+      return event.preventDefault.mock.calls.length > 0;
+    };
     await open();
     const paste = async (text) => {
       const event = { clipboardData: { getData: () => text }, preventDefault: jest.fn() };
@@ -180,7 +191,11 @@ describe("on the tab", () => {
     };
     expect(await paste("Bread")).toBe(0);
     expect(leftOut()).toEqual([]);
+    expect(heldBack()).toBe(false);
     expect(await paste("Bread\nJam")).toBe(1);
     expect(leftOut()).toEqual(["Bread", "Jam"]);
+    expect(heldBack()).toBe(true);
+    await press("Leave them all out");
+    expect(heldBack()).toBe(false);
   });
 });

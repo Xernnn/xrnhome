@@ -26,8 +26,8 @@ import {
 export const initialState = {
   items: [],
   loading: true,
-  // What the toast offers: { type: "delete", item, index, label } and
-  // { type: "change", id, before, after, label } can be undone; { type: "expiry",
+  // What the toast offers: { type: "delete", item, index, label }, { type: "add",
+  // id, label } and { type: "change", id, before, after, label } can be undone; { type: "expiry",
   // id, label } asks for a new date; { type: "notice", label } only says something.
   undo: null,
   // null, or { type: "unreadable" } (the saved items couldn't be read, so nothing
@@ -896,7 +896,7 @@ export function reducer(state, action) {
       };
 
     case ACTIONS.ADD_ITEM: {
-      const { candidate, now, announce } = action.payload;
+      const { candidate, now, announce, place } = action.payload;
       const key = itemKey(candidate);
       const index = state.items.findIndex((item) => itemKey(item) === key);
 
@@ -909,6 +909,12 @@ export function reducer(state, action) {
               ? {
                   type: "notice",
                   label: `None in stock, so ${candidate.name} went on the shopping list`,
+                }
+              : announce && place
+              ? {
+                  type: "add",
+                  id: candidate.id,
+                  label: `${candidate.name} · ${candidate.category}`,
                 }
               : state.undo,
         };
@@ -1124,6 +1130,13 @@ export function reducer(state, action) {
         const items = [...state.items];
         items.splice(Math.max(0, Math.min(undo.index, items.length)), 0, undo.item);
         return { ...state, items, undo: null };
+      }
+      if (undo.type === "add") {
+        return {
+          ...state,
+          items: state.items.filter((item) => item.id !== undo.id),
+          undo: null,
+        };
       }
       if (undo.type === "change") {
         return {

@@ -2,7 +2,7 @@
 // last and only on Edit, and no sentences explaining it.
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { StyleSheet, Text as RNText } from "react-native";
+import { Platform, StyleSheet, Text as RNText } from "react-native";
 
 import { ThemeProvider } from "../src/context/ThemeContext";
 import ItemForm from "../src/components/ItemForm";
@@ -79,6 +79,43 @@ const open = async (renderer, label) => {
   const [line] = renderer.root.findAll((node) => node.props.label === label && node.props.onPress);
   await act(async () => line.props.onPress());
 };
+
+describe("the item form in the laptop's page", () => {
+  const os = Platform.OS;
+  afterEach(() => {
+    Platform.OS = os;
+    delete global.window.addEventListener;
+    delete global.window.removeEventListener;
+  });
+
+  it("holds the window only while something in it is changed", async () => {
+    Platform.OS = "web";
+    let ask;
+    global.window.addEventListener = (type, listener) => {
+      if (type === "beforeunload") ask = listener;
+    };
+    global.window.removeEventListener = jest.fn();
+    const heldBack = () => {
+      const event = { preventDefault: jest.fn() };
+      ask(event);
+      return event.preventDefault.mock.calls.length > 0;
+    };
+    const renderer = await render({ mode: "edit", initial: soySauce });
+    expect(heldBack()).toBe(false);
+    const name = (text) =>
+      act(async () =>
+        renderer.root
+          .findAll((node) => node.props.accessibilityLabel === "Item name" && node.props.onChangeText)[0]
+          .props.onChangeText(text)
+      );
+    await name("Dark soy sauce");
+    expect(heldBack()).toBe(true);
+    await name("Soy sauce");
+    expect(heldBack()).toBe(false);
+    await act(async () => rendered.splice(0).forEach((each) => each.unmount()));
+    expect(global.window.removeEventListener).toHaveBeenCalledWith("beforeunload", ask);
+  });
+});
 
 describe("the item form", () => {
   it("goes photo, name, category, count, expiry, More, then Delete", async () => {
