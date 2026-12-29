@@ -381,6 +381,23 @@ class SyncServerTest(unittest.TestCase):
         status, _, _ = self.call("PUT", "/state", nested(srv.MAX_DEPTH + 1), {"If-Match": '"1"'}, raw=True)
         self.assertEqual(400, status)
 
+    def test_half_a_character_is_stored_as_a_mark_and_the_device_gets_an_answer(self):
+        """Quick add cut a long line at a number of UTF-16 units, so an emoji on it came in half.
+        UTF-8 cannot hold that: the write failed with no answer, at every try."""
+        doc = {"items": [{"id": "0", "name": "a" * 20 + "\ud83e"}]}
+        for n, raw in enumerate((json.dumps(doc).encode(),
+                                 json.dumps(doc, ensure_ascii=False).encode("utf-8", "surrogatepass"))):
+            self.assertEqual(200, self.call("PUT", "/state", raw, {"If-Match": f'"{n}"'}, raw=True)[0])
+            kept = json.loads(self.call("GET", "/state")[1])["items"]
+            self.assertEqual(["a" * 20 + "\ufffd"], [i["name"] for i in kept])
+
+    def test_a_whole_emoji_is_kept_however_it_is_written(self):
+        doc = {"items": [{"id": "0", "name": "Milk \U0001f95b"}, {"id": "1", "name": "\\ud83e as typed"}]}
+        for n, ascii_only in enumerate((True, False)):
+            raw = json.dumps(doc, ensure_ascii=ascii_only).encode()
+            self.assertEqual(200, self.call("PUT", "/state", raw, {"If-Match": f'"{n}"'}, raw=True)[0])
+            self.assertEqual(doc["items"], json.loads(self.call("GET", "/state")[1])["items"])
+
     def test_photos_go_up_and_come_back(self):
         self.assertEqual((200, []), (lambda r: (r[0], json.loads(r[1])))(self.call("GET", "/photos")))
         jpeg = b"\xff\xd8\xff" + os.urandom(5000)

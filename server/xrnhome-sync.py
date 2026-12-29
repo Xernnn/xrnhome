@@ -796,6 +796,20 @@ def nested_within(value, limit):
     return True
 
 
+# Half of a UTF-16 pair, as JSON escapes it ("\\ud83d"; a whole emoji may be written so too) or as raw bytes.
+MAYBE_HALF = re.compile(rb"\\u[dD][89a-fA-F]|\xed[\xa0-\xbf]")
+
+
+def whole_text(raw, data):
+    """[data], parsed from [raw], with U+FFFD for each half of an emoji. A name cut in the middle of
+    one (quick add cuts long lines) is a string to the app and to json.loads, but UTF-8 has no bytes
+    for it: writing the file raised, so the device got no answer, then or at any later round."""
+    if not MAYBE_HALF.search(raw):
+        return data
+    whole = json.dumps(data, ensure_ascii=False).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return json.loads(whole)
+
+
 def write_json(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -1320,6 +1334,7 @@ class Handler(BaseHTTPRequestHandler):
             # Parsed, but past what json.dump can write back: it raised RecursionError after the
             # copy before was filed, and the device got no answer. Refused before anything is written.
             return self.send(400, f"body nested deeper than {MAX_DEPTH} levels")
+        data = whole_text(raw, data)
         want = (self.headers.get("If-Match") or "").strip()
         if not want:
             return self.send(428, "If-Match required")

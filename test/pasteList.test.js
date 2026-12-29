@@ -91,6 +91,11 @@ describe("the names in a text", () => {
   it("stop at a hundred", () => {
     expect(linesOf(Array.from({ length: 300 }, (_, n) => `Thing ${n}`).join("\n"))).toHaveLength(100);
   });
+
+  it("cuts a long line on a whole emoji, never half way through one", () => {
+    expect(linesOf("a".repeat(99) + "\u{1F95B} and more")).toEqual(["a".repeat(99)]);
+    expect(linesOf("a".repeat(98) + "\u{1F95B} and more")).toEqual(["a".repeat(98) + "\u{1F95B}"]);
+  });
 });
 
 describe("on the tab", () => {
