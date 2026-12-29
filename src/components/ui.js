@@ -14,7 +14,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { Text } from "./Text";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useTheme } from "../context/ThemeContext";
 import {
   RADIUS,

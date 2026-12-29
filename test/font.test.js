@@ -33,6 +33,15 @@ test("no screen takes Text or TextInput straight from react-native", () => {
   expect(offenders.map((file) => path.relative(root, file))).toEqual([]);
 });
 
+// "@expo/vector-icons" is nineteen fonts and their glyph lists, and naming it puts
+// every one of them in the app and in the laptop's page.
+test("only the one icon set that is drawn goes into the app", () => {
+  const icons = [path.join(root, "App.js"), ...sources(path.join(root, "src"))].flatMap((file) =>
+    [...fs.readFileSync(file, "utf8").matchAll(/from "(@expo\/vector-icons[^"]*)"/g)].map((m) => m[1])
+  );
+  expect([...new Set(icons)]).toEqual(["@expo/vector-icons/MaterialCommunityIcons"]);
+});
+
 test("Text draws in MiSans, under whatever style the screen gives it", async () => {
   let renderer;
   await act(async () => {

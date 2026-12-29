@@ -17,6 +17,7 @@ import {
   etagVersion,
   failureText,
 } from "./homeServer";
+import { gzip } from "../../modules/xrn-gzip";
 import { canonical } from "./inventoryLogic";
 import { CURRENT_SCHEMA_VERSION, itemsEntry } from "./storage";
 import {
@@ -91,7 +92,8 @@ export async function loadSyncBase() {
 
 // Saved as one, so the version never names a different copy from the base; with
 // `items` when a merge made them, so the base never stands under items it wasn't
-// merged into either.
+// merged into either. What was on its way has arrived once the meta no longer
+// names it, and goes: it's a whole copy of the inventory, read at every launch.
 export async function saveSyncState(meta, base, items) {
   try {
     await AsyncStorage.multiSet([
@@ -99,6 +101,9 @@ export async function saveSyncState(meta, base, items) {
       [BASE_KEY, JSON.stringify(base)],
       ...(items ? [itemsEntry(items)] : []),
     ]);
+    if (!meta.sentId) {
+      await AsyncStorage.removeItem(SENT_KEY);
+    }
   } catch (error) {
     console.error("Failed to save the sync state:", error);
   }
@@ -153,10 +158,21 @@ export const snapshot = (items, categories) => ({
   items: forServer(items),
 });
 
+// The last fingerprint of each list. A list is never changed in place, so the
+// same one has the same fingerprint.
+const hashes = new WeakMap();
+
 // A short fingerprint of what would be sent (FNV-1a over the JSON). The order of
 // the list and of an item's fields don't count: two devices that hold the same
-// items would otherwise each keep sending them to the other.
+// items would otherwise each keep sending them to the other. It's asked for at
+// every look at the server, and goes over every character of the inventory, so
+// it's only worked out again for another list.
 export const itemsHash = (items, categories) => {
+  const own = JSON.stringify(categoryList(categories));
+  const known = hashes.get(items);
+  if (known && known.own === own) {
+    return known.hash;
+  }
   const byId = (a, b) => String(a.id).localeCompare(String(b.id));
   const text = JSON.stringify(
     canonical([[...forServer(items)].sort(byId), categoryList(categories)])
@@ -166,7 +182,9 @@ export const itemsHash = (items, categories) => {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return `${text.length}-${(h >>> 0).toString(16)}`;
+  const hash = `${text.length}-${(h >>> 0).toString(16)}`;
+  hashes.set(items, { own, hash });
+  return hash;
 };
 
 async function uploadPhotos(server, items) {
@@ -209,6 +227,27 @@ async function uploadPhotos(server, items) {
   }
 }
 
+// Whether the server last asked takes the list gzipped, which its /state answers
+// say. One from before that says nothing, and would refuse it.
+const takesGzip = new Map(); // by its address
+
+const noteGzip = (server, res) =>
+  takesGzip.set(server.url, /\bgzip\b/i.test(res.headers.get("Accept-Encoding") || ""));
+
+// `text` gzipped, for a server that takes it; null sends it as it is.
+const packedFor = async (server, text) => {
+  if (!takesGzip.get(server.url)) {
+    return null;
+  }
+  try {
+    const packed = await gzip(text);
+    // Nothing but gzip goes out under its name.
+    return packed?.[0] === 0x1f && packed[1] === 0x8b ? packed : null;
+  } catch (error) {
+    return null;
+  }
+};
+
 // Sends this phone's items on top of server copy `base` (null: this phone
 // never synced, which only goes through while the server is empty; "*":
 // replace whatever is there), as write `writeId`, which the server names in the
@@ -220,22 +259,35 @@ export async function pushItems(server, items, base, categories, writeId, leavin
   if (!server.browser) {
     await uploadPhotos(server, items);
   }
-  const body = JSON.stringify(snapshot(items, categories));
-  const keepalive = leaving && new Blob([body]).size < LEAVING_BYTES;
-  const res = await call(server, "/state", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "If-Match": base === "*" ? "*" : `"${base ?? 0}"`,
-      ...(writeId ? { "X-Write-Id": writeId } : {}),
-    },
-    body,
-    timeoutMs: 60000,
-    keepalive,
-  });
-  if (keepalive) {
-    // The 64 KB are shared, and this keeps its part until its answer is read.
-    await res.text().catch(() => {});
+  const text = JSON.stringify(snapshot(items, categories));
+  const fits = (body) => leaving && new Blob([body]).size < LEAVING_BYTES;
+  const put = async (body, headers) => {
+    const keepalive = fits(body);
+    const answer = await call(server, "/state", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "If-Match": base === "*" ? "*" : `"${base ?? 0}"`,
+        ...(writeId ? { "X-Write-Id": writeId } : {}),
+        ...headers,
+      },
+      body,
+      timeoutMs: 60000,
+      keepalive,
+    });
+    if (keepalive) {
+      // The 64 KB are shared, and this keeps its part until its answer is read.
+      await answer.text().catch(() => {});
+    }
+    return answer;
+  };
+  // One that fits as it is goes at once: gzipping takes a moment the page may not have.
+  const packed = fits(text) ? null : await packedFor(server, text);
+  let res = packed && (await put(packed, { "Content-Encoding": "gzip" }));
+  // Refused before anything was written: by an older server put back since it was
+  // asked, or for something the plain list is refused for too.
+  if (!res || res.status === 400 || res.status === 415) {
+    res = await put(text);
   }
   if (res.status === 412) {
     return { conflict: true };
@@ -271,6 +323,7 @@ export async function fetchServerCopy(server, known) {
     timeoutMs: 60000,
     headers: Number.isFinite(known) ? { "If-None-Match": `"${known}"` } : {},
   });
+  noteGzip(server, res);
   if (res.status === 304) {
     return null;
   }

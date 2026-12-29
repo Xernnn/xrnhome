@@ -5,6 +5,7 @@ laptop version's sign-in.
 """
 import base64
 import concurrent.futures
+import gzip
 import hashlib
 import http.client
 import importlib.util
@@ -64,6 +65,7 @@ class SyncServerTest(unittest.TestCase):
         srv.args = type("Args", (), {"data": self.data, "users": users})()
         srv.FAIL_DELAY_S = 0
         srv.pruned.clear()
+        srv.answers.clear()
         srv.logins = srv.SharedLogin(srv.args.users, "xrnhome")
         self.httpd = srv.Server(("127.0.0.1", 0), srv.Handler)
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -262,6 +264,90 @@ class SyncServerTest(unittest.TestCase):
         status, body, _ = self.call("GET", "/state", headers={"If-None-Match": '"1"'})
         self.assertEqual((304, b""), (status, body))
 
+    def test_text_goes_gzipped_to_a_caller_that_takes_it(self):
+        takes = {"Accept-Encoding": "zstd, br, gzip"}
+        self.call("PUT", "/state", snapshot(*[f"Oat milk {i}" for i in range(300)]), {"If-Match": '"0"'})
+        self.put_web("index.html", "<html>" + "<p>shelf</p>" * 200)
+        self.put_web("_expo/static/js/web/App-abc.js", "shelf();" * 400)
+        self.put_web("assets/icons.ttf", "glyph" * 400)
+        for path in ("/state", "/xrnhome/", "/_expo/static/js/web/App-abc.js", "/assets/icons.ttf", "/sign-in.js"):
+            _, plain, headers = self.call("GET", path)
+            self.assertIsNone(headers["Content-Encoding"], path)
+            self.assertEqual("Accept-Encoding", headers["Vary"], path)
+            status, packed, headers = self.call("GET", path, headers=takes)
+            self.assertEqual((200, "gzip"), (status, headers["Content-Encoding"]), path)
+            self.assertEqual(plain, gzip.decompress(packed), path)
+            self.assertLess(len(packed), len(plain) * 0.6, path)
+            self.assertEqual(str(len(packed)), headers["Content-Length"], path)
+        self.assertEqual('"1"', self.call("GET", "/state", headers=takes)[2]["ETag"])
+        self.assertEqual("no-cache", self.call("GET", "/xrnhome/", headers=takes)[2]["Cache-Control"])
+        self.assertIn("immutable", self.call("GET", "/assets/icons.ttf", headers=takes)[2]["Cache-Control"])
+        status, body, headers = self.call("GET", "/state", headers={**takes, "If-None-Match": '"1"'})
+        self.assertEqual((304, b"", None), (status, body, headers["Content-Encoding"]))
+
+    def test_what_is_compressed_already_or_tiny_goes_as_it_is(self):
+        takes = {"Accept-Encoding": "gzip"}
+        self.put_web("fonts/MiSans.woff2", "w" * 3000)
+        self.call("PUT", "/photos/a.jpg", b"j" * 3000, raw=True)
+        self.call("PUT", "/state", snapshot("Oat milk"), {"If-Match": '"0"'})
+        for path in ("/fonts/MiSans.woff2", "/photos/a.jpg", "/state", "/photos"):
+            status, _, headers = self.call("GET", path, headers=takes)
+            self.assertEqual((200, None), (status, headers["Content-Encoding"]), path)
+
+    def put_packed(self, packed, version=0, coding="gzip"):
+        return self.call("PUT", "/state", packed, raw=True, headers={
+            "If-Match": f'"{version}"', "Content-Encoding": coding, "Content-Type": "application/json"})
+
+    def test_a_copy_may_come_gzipped_and_the_server_says_so(self):
+        self.assertEqual("gzip", self.call("GET", "/state")[2]["Accept-Encoding"])
+        items = snapshot(*[f"Oat milk {i}" for i in range(300)])
+        status, _, headers = self.put_packed(gzip.compress(json.dumps(items).encode()))
+        self.assertEqual((200, '"1"'), (status, headers["ETag"]))
+        status, body, headers = self.call("GET", "/state")
+        self.assertEqual(items, json.loads(body))
+        self.assertEqual("gzip", headers["Accept-Encoding"])
+        status, _, headers = self.call("GET", "/state", headers={"If-None-Match": '"1"'})
+        self.assertEqual((304, "gzip"), (status, headers["Accept-Encoding"]))
+        # A device that sends it as it is goes on working.
+        self.assertEqual(200, self.call("PUT", "/state", snapshot("Rice"), {"If-Match": '"1"'})[0])
+
+    def test_a_gzipped_copy_that_is_broken_or_unpacks_to_too_much_changes_nothing(self):
+        self.call("PUT", "/state", snapshot("Oat milk"), {"If-Match": '"0"'})
+        whole = gzip.compress(json.dumps(snapshot("Rice")).encode())
+        self.assertEqual(400, self.put_packed(whole[:-9], 1)[0])
+        self.assertEqual(400, self.put_packed(b"not gzip at all", 1)[0])
+        self.assertEqual(415, self.put_packed(whole, 1, "br")[0])
+        bomb = gzip.compress(b" " * (srv.MAX_BODY + 1))
+        self.assertLess(len(bomb), 20000)
+        self.assertEqual(413, self.put_packed(bomb, 1)[0])
+        # At the limit it's read like any other body.
+        self.assertEqual(400, self.put_packed(gzip.compress(b" " * srv.MAX_BODY), 1)[0])
+        status, body, headers = self.call("GET", "/state")
+        self.assertEqual((snapshot("Oat milk"), '"1"'), (json.loads(body), headers["ETag"]))
+
+    def test_asking_again_for_a_copy_that_hasnt_changed_reads_no_file(self):
+        self.call("PUT", "/state", snapshot(*[f"Rice {i}" for i in range(100)]), {"If-Match": '"0"'})
+        first = self.call("GET", "/state")
+        reads = []
+        read = srv.read_state
+        with unittest.mock.patch.object(srv, "read_state", lambda user: reads.append(user) or read(user)):
+            for _ in range(5):
+                self.assertEqual(304, self.call("GET", "/state", headers={"If-None-Match": '"1"'})[0])
+            self.assertEqual(first[1], self.call("GET", "/state")[1])
+            self.assertEqual([], reads)
+
+    def test_a_copy_put_back_by_hand_is_what_is_answered(self):
+        """state.json is replaced on the server itself when an older copy is wanted back."""
+        for n, name in enumerate(("Rice", "Pasta")):
+            self.call("PUT", "/state", snapshot(name), {"If-Match": f'"{n}"'})
+        self.assertEqual(304, self.call("GET", "/state", headers={"If-None-Match": '"2"'})[0])
+        folder = os.path.join(self.data, "users", "alex")
+        os.replace(os.path.join(folder, "history", "1.json"), os.path.join(folder, "state.json"))
+        status, body, headers = self.call("GET", "/state", headers={"If-None-Match": '"2"'})
+        self.assertEqual((200, '"1"', "Rice"), (status, headers["ETag"], json.loads(body)["items"][0]["name"]))
+        os.remove(os.path.join(folder, "state.json"))
+        self.assertEqual('"0"', self.call("GET", "/state")[2]["ETag"])
+
     def test_the_state_must_be_a_snapshot(self):
         self.assertEqual(400, self.call("PUT", "/state", [1, 2], {"If-Match": '"0"'})[0])
         self.assertEqual(400, self.call("PUT", "/state", {"items": 3}, {"If-Match": '"0"'})[0])
@@ -291,6 +377,23 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual((200, '"1"'), (status, headers["ETag"]))
         status, _, _ = self.call("PUT", "/state", nested(srv.MAX_DEPTH + 1), {"If-Match": '"1"'}, raw=True)
         self.assertEqual(400, status)
+
+    def test_half_a_character_is_stored_as_a_mark_and_the_device_gets_an_answer(self):
+        """Quick add cut a long line at a number of UTF-16 units, so an emoji on it came in half.
+        UTF-8 cannot hold that: the write failed with no answer, at every try."""
+        doc = {"items": [{"id": "0", "name": "a" * 20 + "\ud83e"}]}
+        for n, raw in enumerate((json.dumps(doc).encode(),
+                                 json.dumps(doc, ensure_ascii=False).encode("utf-8", "surrogatepass"))):
+            self.assertEqual(200, self.call("PUT", "/state", raw, {"If-Match": f'"{n}"'}, raw=True)[0])
+            kept = json.loads(self.call("GET", "/state")[1])["items"]
+            self.assertEqual(["a" * 20 + "\ufffd"], [i["name"] for i in kept])
+
+    def test_a_whole_emoji_is_kept_however_it_is_written(self):
+        doc = {"items": [{"id": "0", "name": "Milk \U0001f95b"}, {"id": "1", "name": "\\ud83e as typed"}]}
+        for n, ascii_only in enumerate((True, False)):
+            raw = json.dumps(doc, ensure_ascii=ascii_only).encode()
+            self.assertEqual(200, self.call("PUT", "/state", raw, {"If-Match": f'"{n}"'}, raw=True)[0])
+            self.assertEqual(doc["items"], json.loads(self.call("GET", "/state")[1])["items"])
 
     def test_photos_go_up_and_come_back(self):
         self.assertEqual((200, []), (lambda r: (r[0], json.loads(r[1])))(self.call("GET", "/photos")))
@@ -635,6 +738,16 @@ class SyncServerTest(unittest.TestCase):
             self.call("PUT", f"/photos/{name}", b"x", raw=True)
             os.utime(os.path.join(folder, name), (old, old))
         return folder
+
+    def test_the_sweep_is_once_a_day_however_many_writes_there_are(self):
+        self.call("PUT", "/photos/a.jpg", b"jpeg", raw=True)
+        read, reads, now = srv.read_doc, [], [1000.0]
+        with unittest.mock.patch.object(srv, "read_doc", lambda path: reads.append(path) or read(path)), \
+                unittest.mock.patch.object(srv.time, "monotonic", lambda: now[0]):
+            for hour, sweeps in ((0, 1), (1, 1), (23, 1), (24, 2)):
+                now[0] = 1000.0 + hour * 3600
+                srv.prune_photos("alex")
+                self.assertEqual(sweeps, len(reads), f"{hour} h")
 
     def test_the_sweep_reads_the_kept_copies_without_holding_up_the_others(self):
         # It parsed state.json and up to 80 kept copies under the lock every read and write waits

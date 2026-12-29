@@ -19,6 +19,8 @@ Standard library only, plus `bcrypt` to read the htpasswd file the other sync se
     PUT  /state               needs If-Match: "<version>" (or "*"); 200 with the new ETag, or
                               412 if the copy here isn't the one the device last saw.
                               X-Write-Id: an id the device picked for this write (optional)
+                              The body may come gzipped (Content-Encoding: gzip), and /state
+                              answers say so (Accept-Encoding: gzip) for a device to know it can
     GET  /photos              the names of the photos kept here, as a JSON list
     PUT  /photos/<name>       a photo's bytes; 507 once the user's photos would pass MAX_PHOTOS
                               or MAX_PHOTOS_BYTES
@@ -35,6 +37,9 @@ Standard library only, plus `bcrypt` to read the htpasswd file the other sync se
                               cookie (below); a device token can't
     DELETE /api/session       signs the browser out, and ends its cookie on every server (below)
     HEAD                      any GET above, answered without its body
+
+Text (the state, the page, its scripts) and the page's fonts go gzipped to a caller that says it
+takes that (Accept-Encoding); photos and releases are compressed already and go as they are.
 
 The phone sends Basic auth with every request, or a device token instead of the password,
 `Authorization: Bearer xrndev_...`: a login of its own for one device and the services it names,
@@ -66,6 +71,7 @@ count what it changed a second time.
     python3 xrnhome-sync.py --data ~/xrnhome-sync/data --users ~/.config/xrn-sync/users
 """
 import argparse
+import gzip
 import json
 import os
 import re
@@ -73,6 +79,7 @@ import shutil
 import sys
 import threading
 import time
+import zlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -87,8 +94,11 @@ MAX_PHOTOS = 5000
 MAX_PHOTOS_BYTES = 1024 * 1024 * 1024
 KEEP_VERSIONS = 20
 KEEP_DAYS = 60
+# What a PUT /state may come in (RFC 7694). A device sends its copy gzipped only to a server that
+# says so, as one from before would refuse it.
+TAKES_GZIP = {"Accept-Encoding": "gzip"}
 KEEP_WRITES = 100  # write ids handed back with the state (see X-Writes)
-PRUNE_EVERY_S = 600  # photos are swept at most this often per user
+PRUNE_EVERY_S = 86400  # photos are swept at most this often per user: it reads every kept copy
 PHOTO_GRACE_S = KEEP_DAYS * 86400  # a photo this new stays even if nothing names it yet
 PREFIX = "/xrnhome"
 # The same rule as the app's isSafePhotoName: a plain file name, no path, no leading dot.
@@ -124,6 +134,10 @@ WEB_TYPES = {
     ".woff": "font/woff",
     ".woff2": "font/woff2",
 }
+# What gzip makes about half as big, or less, from GZIP_FROM bytes on: below that the headers cost as
+# much as it saves. Photos, the APK and WOFF2 are compressed already.
+GZIP_TYPES = ("text/", "application/json", "image/svg+xml", "font/ttf", "font/otf")
+GZIP_FROM = 1024
 # Whatever the app needs and nothing from anywhere else. Styles are inline because that's how
 # react-native-web works; fetching data: and blob: is how a picked photo gets read to be sent.
 WEB_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -146,6 +160,7 @@ logins = None  # the SharedLogin of the users file in use
 lock = threading.Lock()  # state.json, history/ and daily/
 photo_lock = threading.Lock()
 pruned = {}  # user -> time.monotonic() of the last photo sweep
+answers = {}  # user -> the StateAnswer their state.json gives as it is now
 
 
 # ---- login ---------------------------------------------------------------------------------
@@ -933,6 +948,20 @@ def nested_within(value, limit):
     return True
 
 
+# Half of a UTF-16 pair, as JSON escapes it ("\\ud83d"; a whole emoji may be written so too) or as raw bytes.
+MAYBE_HALF = re.compile(rb"\\u[dD][89a-fA-F]|\xed[\xa0-\xbf]")
+
+
+def whole_text(raw, data):
+    """[data], parsed from [raw], with U+FFFD for each half of an emoji. A name cut in the middle of
+    one (quick add cuts long lines) is a string to the app and to json.loads, but UTF-8 has no bytes
+    for it: writing the file raised, so the device got no answer, then or at any later round."""
+    if not MAYBE_HALF.search(raw):
+        return data
+    whole = json.dumps(data, ensure_ascii=False).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return json.loads(whole)
+
+
 def write_json(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -971,6 +1000,39 @@ def photos_named(doc):
     if not isinstance(items, list):
         return set()
     return {i["photo"] for i in items if isinstance(i, dict) and isinstance(i.get("photo"), str)}
+
+
+class StateAnswer:
+    """What GET /state says while state.json is one file, kept until it is written again. An open
+    app or page asks every 30 seconds, and to say that nothing had changed the whole file, most of
+    a megabyte, was read and parsed under `lock` each time."""
+
+    def __init__(self, stamp, doc):
+        self.stamp = stamp
+        self.version = str(doc["version"])
+        self.body = json.dumps(doc.get("data") or {}, ensure_ascii=False, separators=(",", ":")).encode()
+        self.packed_body = None
+        writes = ", ".join(f"{v}:{i}" for v, i in doc.get("writes") or [])
+        self.headers = {"ETag": f'"{self.version}"', "X-Updated": doc.get("updated", ""), **TAKES_GZIP,
+                        **({"X-Writes": writes} if writes else {})}
+
+    def packed(self):
+        """The body gzipped, once however often it is sent."""
+        if self.packed_body is None:
+            self.packed_body = gzip.compress(self.body, 6)
+        return self.packed_body
+
+
+def state_answer(user):
+    """The StateAnswer for the user's copy as the file stands. Any change to the file is seen, also
+    one made by hand (an older copy put back)."""
+    path = user_dir(user, "state.json")
+    with lock:
+        kept = answers.get(user)
+        if kept is None or kept.stamp is None or kept.stamp != file_stamp(path):
+            doc = read_state(user)  # which may put another file there
+            kept = answers[user] = StateAnswer(file_stamp(path), doc)
+    return kept
 
 
 def prune_photos(user, force=False):
@@ -1171,29 +1233,39 @@ class Handler(BaseHTTPRequestHandler):
             path = path[len(PREFIX):] or "/"
         return path
 
-    def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None, csp=None):
+    def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None, csp=None, packed=None):
+        """[packed]: what gives [body] gzipped, when it is kept that way (StateAnswer)."""
         if isinstance(body, str):
             body = body.encode()
+        headers = {"Cache-Control": "no-store", **(headers or {})}
+        if len(body) >= GZIP_FROM and ctype.startswith(GZIP_TYPES):
+            headers["Vary"] = "Accept-Encoding"
+            if "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+                body = packed() if packed else gzip.compress(body, 6)
+                headers["Content-Encoding"] = "gzip"
         self.send_response(code)
-        self.send_header("Cache-Control", "no-store")
         for k, v in {**SECURITY_HEADERS, **({"Content-Security-Policy": csp} if csp else {})}.items():
             self.send_header(k, v)
         if code != 304:
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-        for k, v in (headers or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD" and code != 304:
             self.wfile.write(body)
 
     def send_file(self, path, ctype, cache="no-store", csp=None):
-        """A file streamed as is; the big ones are compressed already and run to megabytes."""
+        """A file streamed as is; the big ones are compressed already and run to megabytes. The
+        page's text and fonts, which aren't, go through `send`. A browser keeps those for good, so
+        each is packed about once a release."""
         try:
             f = open(path, "rb")
         except OSError:
             return self.send(404, "not found")
         with f:
+            if ctype.startswith(GZIP_TYPES):
+                return self.send(200, f.read(), ctype, {"Cache-Control": cache}, csp)
             # Files are swapped in by rename, so the open file is one whole version.
             size = os.fstat(f.fileno()).st_size
             self.send_response(200)
@@ -1217,6 +1289,28 @@ class Handler(BaseHTTPRequestHandler):
             self.send(413, "body missing or too large")
             return None
         return length
+
+    def unpacked(self, raw):
+        """[raw] as the device wrote it, gunzipped if it came so; None once an error has been answered."""
+        coding = (self.headers.get("Content-Encoding") or "identity").strip().lower()
+        if coding == "identity":
+            return raw
+        if coding != "gzip":
+            self.send(415, "Content-Encoding must be gzip or none")
+            return None
+        # Unpacked only up to MAX_BODY: a few kilobytes of gzip can unpack to gigabytes.
+        unpack = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+        try:
+            out = unpack.decompress(raw, MAX_BODY + 1)
+        except zlib.error:
+            out = None
+        if out is not None and len(out) > MAX_BODY:
+            self.send(413, "body missing or too large")
+            return None
+        if out is None or not unpack.eof:
+            self.send(400, "bad gzip")
+            return None
+        return out
 
     def login(self, page=False, sign_in=False):
         """The user a request signs in as, or None once a refusal has been answered. [page]: what
@@ -1267,15 +1361,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, "not found")
             ctype = PHOTO_TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
             return self.send_file(user_dir(user, "photos", name), ctype, cache=FOREVER)
-        with lock:
-            doc = read_state(user)
-        etag = {"ETag": f'"{doc["version"]}"'}
-        if etag_version(self.headers.get("If-None-Match")) == str(doc["version"]):
-            return self.send(304, headers=etag)
-        body = json.dumps(doc.get("data") or {}, ensure_ascii=False, separators=(",", ":"))
-        writes = ", ".join(f"{v}:{i}" for v, i in doc.get("writes") or [])
-        self.send(200, body, "application/json; charset=utf-8",
-                  {**etag, "X-Updated": doc.get("updated", ""), **({"X-Writes": writes} if writes else {})})
+        state = state_answer(user)
+        if etag_version(self.headers.get("If-None-Match")) == state.version:
+            return self.send(304, headers={"ETag": state.headers["ETag"], **TAKES_GZIP})
+        self.send(200, state.body, "application/json; charset=utf-8", state.headers, packed=state.packed)
 
     def send_web(self, path):
         """A file of the laptop version. The page can change under its one name; the rest are
@@ -1332,6 +1421,9 @@ class Handler(BaseHTTPRequestHandler):
             # device's drops. What came is no snapshot, so it isn't read as one.
             self.close_connection = True
             return self.send(400, "the upload stopped short")
+        raw = self.unpacked(raw)
+        if raw is None:
+            return
         try:
             data = json.loads(raw)
             if not isinstance(data, dict) or not isinstance(data.get("items"), list):
@@ -1342,6 +1434,7 @@ class Handler(BaseHTTPRequestHandler):
             # Parsed, but past what json.dump can write back: it raised RecursionError after the
             # copy before was filed, and the device got no answer. Refused before anything is written.
             return self.send(400, f"body nested deeper than {MAX_DEPTH} levels")
+        data = whole_text(raw, data)
         want = (self.headers.get("If-Match") or "").strip()
         if not want:
             return self.send(428, "If-Match required")

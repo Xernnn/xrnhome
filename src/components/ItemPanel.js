@@ -5,7 +5,7 @@
 // laptop in its side panel (screens/ItemDetailScreen.js). The rest is under Edit.
 import React, { useMemo, useState } from "react";
 import { Image, Modal, Platform, Pressable, StyleSheet, TouchableOpacity, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { Text, TextInput } from "./Text";
 import LevelBar from "./LevelBar";
