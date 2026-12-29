@@ -59,6 +59,7 @@ import {
   installedBuild,
   onMobileData,
   openInstaller,
+  refusedBefore,
   updatesSupported,
 } from "../utils/updates";
 
@@ -217,6 +218,9 @@ export function SyncProvider({ children }) {
   const storeSynced = useCallback(async (next, base, items) => {
     metaRef.current = next;
     baseRef.current = base;
+    if (!next.sentId) {
+      sentRef.current = null;
+    }
     setMeta(next);
     await saveSyncState(next, base, items);
   }, []);
@@ -568,7 +572,13 @@ export function SyncProvider({ children }) {
       `xrnhome ${info.versionName || ""} (build ${info.versionCode}) has downloaded. Install it now?`,
       [
         { text: "Later", style: "cancel" },
-        { text: "Install", onPress: () => openInstaller(file).catch(() => {}) },
+        {
+          text: "Install",
+          onPress: () =>
+            openInstaller(file, info).catch((error) =>
+              setUpdate({ state: "error", message: messageOf(error) })
+            ),
+        },
       ]
     );
   }, []);
@@ -592,6 +602,11 @@ export function SyncProvider({ children }) {
           clearOldDownloads();
           return;
         }
+        const refusal = manual ? null : await refusedBefore(info);
+        if (refusal) {
+          setUpdate({ state: "error", message: refusal });
+          return;
+        }
         // An update runs to tens of megabytes, which isn't for the phone to spend
         // on its own on mobile data.
         if (!manual && (await onMobileData())) {
@@ -604,7 +619,7 @@ export function SyncProvider({ children }) {
         );
         setUpdate({ state: "ready", info, file });
         if (manual) {
-          await openInstaller(file);
+          await openInstaller(file, info);
         } else {
           offerInstall(info, file);
         }
@@ -621,7 +636,7 @@ export function SyncProvider({ children }) {
   const installUpdate = useCallback(async () => {
     if (update.state === "ready") {
       try {
-        await openInstaller(update.file);
+        await openInstaller(update.file, update.info);
       } catch (error) {
         setUpdate({ state: "error", message: messageOf(error) });
       }

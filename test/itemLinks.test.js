@@ -6,6 +6,7 @@ import "react-native-gesture-handler/jestSetup";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Linking, Platform } from "react-native";
+import { NavigationContainer } from "@react-navigation/native";
 
 import { RootNavigation } from "../App";
 import DesktopApp from "../src/desktop/DesktopApp.web";
@@ -120,6 +121,22 @@ const pages = () =>
 // The phone's page in front. A closed one stays drawn until it has slid away.
 const front = () => [...mockOpen].find(({ navigation }) => navigation.isFocused());
 const goBack = () => act(async () => (Platform.OS === "web" ? mockNavigation : front().navigation).goBack());
+
+describe("the pages' frame", () => {
+  it("isn't drawn again when only the items or the sync have changed", async () => {
+    let again;
+    function Changing() {
+      const [times, setTimes] = React.useState(0);
+      again = () => setTimes(times + 1);
+      return <RootNavigation times={times} />;
+    }
+    await start(<Changing />);
+    const theme = () => renderer.root.findByType(NavigationContainer).props.theme;
+    const first = theme();
+    await act(async () => again());
+    expect(theme()).toBe(first);
+  });
+});
 
 describe("the id in a link", () => {
   it("is read from both kinds, and is one the app makes", () => {

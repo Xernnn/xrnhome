@@ -121,6 +121,7 @@ export const linesOf = (text, items = []) => {
       const whole = line.replace(MARKS, "").trim();
       return (known.has(normalizeName(whole)) ? whole : whole.replace(AMOUNT, ""))
         .slice(0, MAX_NAME)
+        .replace(/[\uD800-\uDBFF]$/, "") // half of an emoji the cut went through
         .trim();
     })
     .filter((name) => {

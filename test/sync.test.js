@@ -1,8 +1,18 @@
 import * as FileSystem from "expo-file-system/legacy";
 
-import { itemsHash, pushItems, snapshot, withLocalPhotos } from "../src/utils/sync";
+import { gunzipSync, gzipSync } from "zlib";
+
+import { gzip } from "../modules/xrn-gzip";
+import {
+  fetchServerCopy,
+  itemsHash,
+  pushItems,
+  snapshot,
+  withLocalPhotos,
+} from "../src/utils/sync";
 
 jest.mock("expo-secure-store", () => ({}));
+jest.mock("../modules/xrn-gzip", () => ({ gzip: jest.fn() }));
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
@@ -98,6 +108,29 @@ describe("what goes to the server", () => {
       itemsHash([], [{ label: "Baby", room: "household" }])
     );
   });
+
+  it("isn't worked out again for a list that hasn't changed", () => {
+    let reads = 0;
+    const list = [
+      {
+        id: "1",
+        imageUri: null,
+        get name() {
+          reads += 1;
+          return "Rice";
+        },
+      },
+    ];
+    const baby = [{ label: "Baby", room: "household" }];
+    const first = itemsHash(list, []);
+    expect(itemsHash(list, [])).toBe(first);
+    expect(reads).toBe(1);
+    const withBaby = itemsHash(list, baby);
+    expect(withBaby).not.toBe(first);
+    expect(itemsHash([{ id: "1", imageUri: null, name: "Pasta" }], [])).not.toBe(first);
+    // The fingerprint older versions saved, or every device would send once more.
+    expect(first).toBe("44-ab245250");
+  });
 });
 
 describe("sending the items", () => {
@@ -117,5 +150,68 @@ describe("sending the items", () => {
     const result = await pushItems(server, mine, 4, [], "w1");
     expect(result.version).toBe(5);
     expect(sent.map(([method, doc]) => [method, doc.items[0].photo])).toEqual([["PUT", "a.jpg"]]);
+  });
+
+  describe("gzipped", () => {
+    const mine = [{ id: "1", name: "Oat milk", imageUri: null }];
+    let puts;
+
+    // A server that says it takes gzip, or doesn't, and answers a gzipped list
+    // with `answer`.
+    const serve = async (says, answer = 200) => {
+      puts = [];
+      global.fetch = jest.fn(async (url, { method = "GET", headers, body } = {}) => {
+        if (url.endsWith("/photos")) {
+          return { status: 200, ok: true, json: async () => [] };
+        }
+        const get = (name) =>
+          name === "ETag" ? '"5"' : name === "Accept-Encoding" && says ? "gzip" : null;
+        if (method === "GET") {
+          return { status: 304, ok: false, headers: { get } };
+        }
+        const coding = headers["Content-Encoding"] || null;
+        puts.push([coding, JSON.parse(coding ? gunzipSync(body).toString() : body)]);
+        const status = coding ? answer : 200;
+        return { status, ok: status === 200, headers: { get } };
+      });
+      await fetchServerCopy(server, 4);
+      return pushItems(server, mine, 4, [], "w1");
+    };
+
+    beforeEach(() => {
+      gzip.mockImplementation(async (text) => new Uint8Array(gzipSync(text)));
+    });
+
+    const names = () => puts.map(([coding, doc]) => [coding, doc.items[0].name]);
+
+    it("goes gzipped to a server that says it takes that", async () => {
+      expect((await serve(true)).version).toBe(5);
+      expect(names()).toEqual([["gzip", "Oat milk"]]);
+    });
+
+    it("goes as it is to a server from before that", async () => {
+      expect((await serve(false)).version).toBe(5);
+      expect(names()).toEqual([[null, "Oat milk"]]);
+    });
+
+    it("goes again as it is when the server won't have it gzipped after all", async () => {
+      expect((await serve(true, 400)).version).toBe(5);
+      expect(names()).toEqual([["gzip", "Oat milk"], [null, "Oat milk"]]);
+    });
+
+    it("isn't sent twice when another device got in first", async () => {
+      expect(await serve(true, 412)).toEqual({ conflict: true });
+      expect(names()).toEqual([["gzip", "Oat milk"]]);
+    });
+
+    it.each([
+      ["can't", async () => null],
+      ["fails to", async () => Promise.reject(new Error("no"))],
+      ["gives something else", async () => "x"],
+    ])("goes as it is when the device %s", async (_, work) => {
+      gzip.mockImplementation(work);
+      expect((await serve(true)).version).toBe(5);
+      expect(names()).toEqual([[null, "Oat milk"]]);
+    });
   });
 });
