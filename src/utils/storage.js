@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { salvageItems } from "./inventoryLogic";
+import { getText, putTexts } from "./rows";
 
 const STORAGE_KEY = "xrnhome_items";
 const SCHEMA_VERSION_KEY = "xrnhome_schema_version";
@@ -74,7 +75,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
 
 const readSafeCopy = async () => {
   try {
-    const parsed = JSON.parse(await AsyncStorage.getItem(SAFE_COPY_KEY));
+    const parsed = JSON.parse((await getText(SAFE_COPY_KEY)).text);
     return Array.isArray(parsed) ? parsed : [];
   } catch (error) {
     return [];
@@ -117,8 +118,9 @@ export const clearRecoveredMark = async () => {
 export const loadItems = async () => {
   await moveLegacyKeys();
   let raw;
+  let whole;
   try {
-    raw = await AsyncStorage.getItem(STORAGE_KEY);
+    ({ text: raw, whole } = await getText(STORAGE_KEY));
   } catch (error) {
     console.error("Failed to load items from AsyncStorage:", error);
     return { status: "unreadable", items: [] };
@@ -127,7 +129,7 @@ export const loadItems = async () => {
     return { status: "ok", items: [] };
   }
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = whole ? JSON.parse(raw) : null;
     if (Array.isArray(parsed)) {
       return { status: (await stillRecovered()) ? "recovered" : "ok", items: parsed };
     }
@@ -137,7 +139,7 @@ export const loadItems = async () => {
 
   try {
     if ((await AsyncStorage.getItem(DAMAGED_KEY)) == null) {
-      await AsyncStorage.setItem(DAMAGED_KEY, raw);
+      await putTexts([[DAMAGED_KEY, raw]]);
     }
   } catch (error) {
     console.error("Failed to keep the damaged items:", error);
@@ -160,13 +162,13 @@ export const loadItems = async () => {
 // when it can't be read or copied, and then nothing may be written over it.
 export const setAsideItems = async () => {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const { text: raw } = await getText(STORAGE_KEY);
     if (raw == null) {
       return true;
     }
-    const kept = await AsyncStorage.getItem(DAMAGED_KEY);
+    const { text: kept } = await getText(DAMAGED_KEY);
     if (kept !== raw) {
-      await AsyncStorage.setItem(kept == null ? DAMAGED_KEY : `${DAMAGED_KEY}_${Date.now()}`, raw);
+      await putTexts([[kept == null ? DAMAGED_KEY : `${DAMAGED_KEY}_${Date.now()}`, raw]]);
     }
     return true;
   } catch (error) {
@@ -175,7 +177,7 @@ export const setAsideItems = async () => {
   }
 };
 
-// The items as saveItems saves them, for saving them in one go with something else.
+// The items as saveItems saves them, for saving them in one go (putTexts) with something else.
 export const itemsEntry = (items) => [
   STORAGE_KEY,
   JSON.stringify(Array.isArray(items) ? items : []),
@@ -183,7 +185,7 @@ export const itemsEntry = (items) => [
 
 export const saveItems = async (items) => {
   try {
-    await AsyncStorage.setItem(...itemsEntry(items));
+    await putTexts([itemsEntry(items)]);
     return true;
   } catch (error) {
     console.error("Failed to save items to AsyncStorage:", error);
@@ -193,7 +195,7 @@ export const saveItems = async (items) => {
 
 export const saveSafeCopy = async (items) => {
   try {
-    await AsyncStorage.setItem(SAFE_COPY_KEY, JSON.stringify(items));
+    await putTexts([[SAFE_COPY_KEY, JSON.stringify(items)]]);
   } catch (error) {
     console.error("Failed to save the safe copy of the items:", error);
   }

@@ -6,7 +6,6 @@
 // again, and a phone that never synced, or was reinstalled, can't wipe what's
 // there: it has to restore it, merge with it, or say on purpose that its own
 // items replace it.
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
@@ -19,6 +18,7 @@ import {
 } from "./homeServer";
 import { gzip } from "../../modules/xrn-gzip";
 import { canonical } from "./inventoryLogic";
+import { getText, putTexts, removeTexts } from "./rows";
 import { CURRENT_SCHEMA_VERSION, itemsEntry } from "./storage";
 import {
   ensureImageDir,
@@ -57,7 +57,7 @@ const withinTime = (work, ms = PHOTO_TIMEOUT_MS) => {
 //   writes that come after it }.
 export async function loadSyncMeta() {
   try {
-    const raw = await AsyncStorage.getItem(META_KEY);
+    const { text: raw } = await getText(META_KEY);
     const meta = raw ? JSON.parse(raw) : null;
     return {
       version: Number.isFinite(meta?.version) ? meta.version : null,
@@ -73,7 +73,7 @@ export async function loadSyncMeta() {
 
 export async function saveSyncMeta(meta) {
   try {
-    await AsyncStorage.setItem(META_KEY, JSON.stringify(meta));
+    await putTexts([[META_KEY, JSON.stringify(meta)]]);
   } catch (error) {
     console.error("Failed to save the sync state:", error);
   }
@@ -82,7 +82,7 @@ export async function saveSyncMeta(meta) {
 // { items, categories }, or null: a merge without one keeps everything.
 export async function loadSyncBase() {
   try {
-    const raw = await AsyncStorage.getItem(BASE_KEY);
+    const { text: raw } = await getText(BASE_KEY);
     const base = raw ? JSON.parse(raw) : null;
     return Array.isArray(base?.items) ? base : null;
   } catch (error) {
@@ -96,13 +96,13 @@ export async function loadSyncBase() {
 // names it, and goes: it's a whole copy of the inventory, read at every launch.
 export async function saveSyncState(meta, base, items) {
   try {
-    await AsyncStorage.multiSet([
+    await putTexts([
       [META_KEY, JSON.stringify(meta)],
       [BASE_KEY, JSON.stringify(base)],
       ...(items ? [itemsEntry(items)] : []),
     ]);
     if (!meta.sentId) {
-      await AsyncStorage.removeItem(SENT_KEY);
+      await removeTexts([SENT_KEY]);
     }
   } catch (error) {
     console.error("Failed to save the sync state:", error);
@@ -112,7 +112,7 @@ export async function saveSyncState(meta, base, items) {
 // What's on its way to the server, saved with the meta that names it before it goes.
 export async function saveSyncSent(meta, sent) {
   try {
-    await AsyncStorage.multiSet([
+    await putTexts([
       [META_KEY, JSON.stringify(meta)],
       [SENT_KEY, JSON.stringify(sent)],
     ]);
@@ -123,7 +123,7 @@ export async function saveSyncSent(meta, sent) {
 
 export async function loadSyncSent() {
   try {
-    const raw = await AsyncStorage.getItem(SENT_KEY);
+    const { text: raw } = await getText(SENT_KEY);
     const sent = raw ? JSON.parse(raw) : null;
     return typeof sent?.id === "string" && Array.isArray(sent.items) ? sent : null;
   } catch (error) {
@@ -133,7 +133,7 @@ export async function loadSyncSent() {
 
 export async function clearSyncMeta() {
   try {
-    await AsyncStorage.multiRemove([META_KEY, BASE_KEY, SENT_KEY]);
+    await removeTexts([META_KEY, BASE_KEY, SENT_KEY]);
   } catch (error) {
     // nothing to forget
   }

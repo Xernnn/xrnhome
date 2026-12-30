@@ -130,6 +130,7 @@
           }
         }
       ],
+      "./plugins/withStorageSize",
       "./plugins/withXrnSigning",
       "./plugins/withShortcuts"
     ]
