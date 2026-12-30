@@ -80,7 +80,7 @@ describe("reading the saved items", () => {
   });
 
   it("reports a failed save", async () => {
-    AsyncStorage.setItem.mockImplementationOnce(async () => {
+    AsyncStorage.multiSet.mockImplementationOnce(async () => {
       throw new Error("no space");
     });
     expect(await saveItems([])).toBe(false);

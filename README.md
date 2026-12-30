@@ -387,8 +387,9 @@ assets/                 the tile (icon.svg, icon-16.svg for the smallest sizes),
                         MiSans for Android
 public/                 MiSans and the favicon for the laptop version
 plugins/                withXrnSigning.js, which signs release builds with
-                        your release key, and withShortcuts.js, which names the
-                        icon's menu in the manifest
+                        your release key, withShortcuts.js, which names the
+                        icon's menu in the manifest, and withStorageSize.js,
+                        which lets the phone's database grow past 6 MB
 modules/xrn-exact-alarms/
                         the app's own native module: whether Android lets it
                         set exact alarms
@@ -406,9 +407,10 @@ scripts/release.mjs     builds the APK or the laptop version and publishes it to
 React Native 0.88, [Expo](https://expo.dev/) (SDK 58),
 [React Navigation](https://reactnavigation.org/) 7,
 [AsyncStorage](https://react-native-async-storage.github.io/async-storage/) for
-local persistence, and react-native-web for the laptop version. The server is
-Python's standard library plus `bcrypt`. Text is set in
-[MiSans](https://hyperos.mi.com/font) by Xiaomi, free for commercial use and
+local persistence (Android can't read a row of its database over 2 MB, so there
+a longer list goes in parts, `src/utils/rows.js`), and react-native-web for the
+laptop version. The server is Python's standard library plus `bcrypt`. Text is
+set in [MiSans](https://hyperos.mi.com/font) by Xiaomi, free for commercial use and
 embedded under its terms, which ask for the credit kept in Settings → About.
 The files are the official MiSans Latin ones, unchanged; its Bold and Heavy
 aren't bundled, because they draw "@" as "&". On Android 10 and later the phone
