@@ -158,34 +158,35 @@ export const snapshot = (items, categories) => ({
   items: forServer(items),
 });
 
-// The last fingerprint of each list. A list is never changed in place, so the
-// same one has the same fingerprint.
-const hashes = new WeakMap();
-
-// A short fingerprint of what would be sent (FNV-1a over the JSON). The order of
-// the list and of an item's fields don't count: two devices that hold the same
-// items would otherwise each keep sending them to the other. It's asked for at
-// every look at the server, and goes over every character of the inventory, so
-// it's only worked out again for another list.
-export const itemsHash = (items, categories) => {
-  const own = JSON.stringify(categoryList(categories));
-  const known = hashes.get(items);
-  if (known && known.own === own) {
-    return known.hash;
-  }
-  const byId = (a, b) => String(a.id).localeCompare(String(b.id));
-  const text = JSON.stringify(
-    canonical([[...forServer(items)].sort(byId), categoryList(categories)])
-  );
+// FNV-1a, with the length: a short fingerprint of a text.
+const fingerprint = (text) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  const hash = `${text.length}-${(h >>> 0).toString(16)}`;
-  hashes.set(items, { own, hash });
-  return hash;
+  return `${text.length}-${(h >>> 0).toString(16)}`;
 };
+
+// Each item's own. An item is never changed in place, so the same one keeps its own.
+const itemPrints = new WeakMap();
+const itemPrint = (item) => {
+  let print = itemPrints.get(item);
+  if (!print) {
+    print = fingerprint(JSON.stringify(canonical(forServer([item])[0])));
+    itemPrints.set(item, print);
+  }
+  return print;
+};
+
+// A short fingerprint of what would be sent. The order of the list and of an
+// item's fields don't count: two devices that hold the same items would otherwise
+// each keep sending them to the other. It's asked for on every tap that changes an
+// item, before the change is drawn, so only the items that did change are gone
+// over again, not the whole inventory with its histories. It never leaves this
+// device: a new way of working it out costs one more send, no more.
+export const itemsHash = (items, categories) =>
+  fingerprint(JSON.stringify([items.map(itemPrint).sort(), categoryList(categories)]));
 
 async function uploadPhotos(server, items) {
   const res = await call(server, "/photos");
