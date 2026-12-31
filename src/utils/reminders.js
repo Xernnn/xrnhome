@@ -67,7 +67,19 @@ export async function allowExactReminders() {
   }
 }
 
-export async function clearReminders() {
+// One after another. Setting them takes a call for each: turned off in the middle
+// of it, the ones still to come would be set after the others were cleared, and
+// arrive with reminders off; and two plans at once would each leave their own.
+let last = Promise.resolve();
+const inTurn = (work) => {
+  last = last.then(work);
+  return last;
+};
+
+export const clearReminders = () => inTurn(clearAll);
+export const scheduleReminders = (plan) => inTurn(() => scheduleAll(plan));
+
+async function clearAll() {
   if (!remindersSupported) {
     return;
   }
@@ -78,7 +90,7 @@ export async function clearReminders() {
   }
 }
 
-export async function scheduleReminders(plan) {
+async function scheduleAll(plan) {
   if (!remindersSupported) {
     return;
   }
