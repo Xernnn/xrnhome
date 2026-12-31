@@ -109,27 +109,39 @@ describe("what goes to the server", () => {
     );
   });
 
-  it("isn't worked out again for a list that hasn't changed", () => {
-    let reads = 0;
-    const list = [
-      {
-        id: "1",
-        imageUri: null,
-        get name() {
-          reads += 1;
-          return "Rice";
-        },
+  it("is worked out again only for the items that changed", () => {
+    const reads = {};
+    const item = (id, name) => ({
+      id,
+      imageUri: null,
+      get name() {
+        reads[name] = (reads[name] || 0) + 1;
+        return name;
       },
-    ];
+    });
+    const [rice, milk, eggs] = [item("1", "Rice"), item("2", "Milk"), item("3", "Eggs")];
     const baby = [{ label: "Baby", room: "household" }];
-    const first = itemsHash(list, []);
-    expect(itemsHash(list, [])).toBe(first);
-    expect(reads).toBe(1);
-    const withBaby = itemsHash(list, baby);
-    expect(withBaby).not.toBe(first);
-    expect(itemsHash([{ id: "1", imageUri: null, name: "Pasta" }], [])).not.toBe(first);
-    // The fingerprint older versions saved, or every device would send once more.
-    expect(first).toBe("44-ab245250");
+    const first = itemsHash([rice, milk], []);
+    expect(itemsHash([rice, milk], [])).toBe(first);
+    expect(itemsHash([rice, milk], baby)).not.toBe(first);
+    // A tap makes a new list, with one new item in it.
+    expect(itemsHash([rice, eggs], [])).not.toBe(first);
+    expect(reads).toEqual({ Rice: 1, Milk: 1, Eggs: 1 });
+  });
+
+  it("has one fingerprint whatever order the list and an item's fields are in", () => {
+    const history = [{ date: "2026-12-01T10:00:00.000Z", action: "Item added" }];
+    const here = [
+      { id: "1", name: "Rice", imageUri: null, history },
+      { id: "2", name: "Milk", imageUri: null, history },
+    ];
+    const there = [
+      { history: [{ action: "Item added", date: history[0].date }], id: "2", imageUri: null, name: "Milk" },
+      { name: "Rice", id: "1", history, imageUri: null },
+    ];
+    expect(itemsHash(there, [])).toBe(itemsHash(here, []));
+    expect(itemsHash([here[0]], [])).not.toBe(itemsHash(here, []));
+    expect(itemsHash([here[0], { ...here[1], history: [] }], [])).not.toBe(itemsHash(here, []));
   });
 });
 

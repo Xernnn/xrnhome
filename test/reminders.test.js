@@ -44,7 +44,9 @@ const Notifications = require("expo-notifications");
 const IntentLauncher = require("expo-intent-launcher");
 const {
   allowExactReminders,
+  clearReminders,
   exactRemindersBlocked,
+  scheduleReminders,
 } = require("../src/utils/reminders");
 const { RemindersProvider, useReminders } = require("../src/context/RemindersContext");
 
@@ -282,5 +284,41 @@ describe("reminders at the chosen time", () => {
     );
     await start();
     expect(seen.time).toEqual({ hour: 9, minute: 0, daysAhead: 4 });
+  });
+});
+
+describe("one run of them at a time", () => {
+  const plan = (...days) =>
+    days.map((day) => ({ at: `2026-03-${day}T09:00:00.000Z`, title: "Expires today", body: `Day ${day}` }));
+  let set;
+
+  // The phone's side: each call takes a moment, and what's set stays set until cleared.
+  beforeEach(() => {
+    onPhone(34);
+    set = [];
+    const moment = () => new Promise((resolve) => setTimeout(resolve, 1));
+    Notifications.cancelAllScheduledNotificationsAsync.mockImplementation(async () => {
+      await moment();
+      set = [];
+    });
+    Notifications.scheduleNotificationAsync.mockImplementation(async ({ content }) => {
+      await moment();
+      set.push(content.body);
+    });
+  });
+
+  afterEach(() => {
+    Notifications.cancelAllScheduledNotificationsAsync.mockImplementation(async () => {});
+    Notifications.scheduleNotificationAsync.mockImplementation(async () => "id");
+  });
+
+  it("leaves none when they're turned off while being set", async () => {
+    await Promise.all([scheduleReminders(plan(10, 11, 12, 13)), clearReminders()]);
+    expect(set).toEqual([]);
+  });
+
+  it("leaves only the last plan's", async () => {
+    await Promise.all([scheduleReminders(plan(10, 11, 12)), scheduleReminders(plan(10, 12))]);
+    expect(set).toEqual(["Day 10", "Day 12"]);
   });
 });
